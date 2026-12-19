@@ -1,0 +1,257 @@
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+
+
+class Timestamped(models.Model):
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        abstract = True
+
+
+class Business(Timestamped):
+    TYPE_CHOICES = [
+        ("clothing", "Kiyim-kechak"),
+        ("grocery", "Oziq-ovqat / mini-market"),
+        ("cosmetics", "Kosmetika"),
+        ("electronics", "Elektronika"),
+        ("pharmacy", "Dorixona"),
+        ("household", "Xo'jalik mollari"),
+        ("other", "Boshqa"),
+    ]
+    REGION_CHOICES = [
+        ("khorezm", "Xorazm"), ("tashkent", "Toshkent"), ("samarkand", "Samarqand"),
+        ("bukhara", "Buxoro"), ("fergana", "Farg'ona"), ("andijan", "Andijon"),
+        ("namangan", "Namangan"), ("karakalpakstan", "Qoraqalpog'iston"),
+        ("kashkadarya", "Qashqadaryo"), ("surkhandarya", "Surxondaryo"),
+        ("navoi", "Navoiy"), ("jizzakh", "Jizzax"), ("syrdarya", "Sirdaryo"),
+    ]
+    owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="business")
+    name = models.CharField("Nomi", max_length=120)
+    business_type = models.CharField("Faoliyat turi", max_length=20, choices=TYPE_CHOICES, default="other")
+    region = models.CharField("Hudud", max_length=20, choices=REGION_CHOICES, default="khorezm")
+    city = models.CharField("Shahar", max_length=80, blank=True)
+    phone = models.CharField("Telefon", max_length=32, blank=True)
+    lead_time_days = models.PositiveSmallIntegerField(
+        "Yetkazib berish muddati (kun)", default=7, validators=[MinValueValidator(1), MaxValueValidator(90)],
+        help_text="Buyurtma berilgandan mol kelguncha o'rtacha necha kun o'tadi")
+    order_cycle_days = models.PositiveSmallIntegerField(
+        "Buyurtma oralig'i (kun)", default=30, validators=[MinValueValidator(1), MaxValueValidator(120)],
+        help_text="Odatda necha kunda bir marta mol buyurtma qilasiz. Tavsiya etilgan miqdor shu davrga yetadi")
+    plan = models.CharField(max_length=10, default="pro")
+    share_benchmark = models.BooleanField("Anonim reytingda ishtirok etish", default=True)
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def has_size_color(self):
+        return self.business_type == "clothing"
+
+
+class Product(Timestamped):
+    UNIT_CHOICES = [("dona", "dona"), ("kg", "kg"), ("litr", "litr"), ("quti", "quti"), ("juft", "juft")]
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="products")
+    name = models.CharField("Nomi", max_length=160)
+    sku = models.CharField("SKU", max_length=64)
+    barcode = models.CharField("Barkod", max_length=64, blank=True, db_index=True)
+    category = models.CharField("Kategoriya", max_length=80)
+    size = models.CharField("O'lcham", max_length=40, blank=True)
+    color = models.CharField("Rang", max_length=40, blank=True)
+    unit = models.CharField("Birlik", max_length=8, choices=UNIT_CHOICES, default="dona")
+    selling_price = models.DecimalField("Sotish narxi", max_digits=14, decimal_places=2,
+                                        validators=[MinValueValidator(Decimal("0.01"))])
+    purchase_cost = models.DecimalField("Tannarx", max_digits=14, decimal_places=2,
+                                        validators=[MinValueValidator(Decimal("0"))])
+    stock_quantity = models.IntegerField("Ombordagi qoldiq", default=0, validators=[MinValueValidator(0)])
+    min_stock = models.PositiveIntegerField("Minimal qoldiq", default=5)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["business", "sku"], name="uniq_sku_per_business"),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.sku})"
+
+    @property
+    def margin_pct(self):
+        if not self.selling_price:
+            return 0
+        return float((self.selling_price - self.purchase_cost) / self.selling_price * 100)
+
+    @property
+    def stock_value(self):
+        return self.stock_quantity * self.purchase_cost
+
+
+class Sale(Timestamped):
+    """One line of a receipt. Lines sharing order_ref belong to one customer order."""
+    SOURCE_CHOICES = [("manual", "Qo'lda"), ("scan", "Skaner"), ("csv", "CSV import"), ("demo", "Demo")]
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="sales")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="sales")
+    date = models.DateField("Sana", db_index=True)
+    order_ref = models.CharField(max_length=40, blank=True, db_index=True)
+    quantity = models.PositiveIntegerField("Miqdor", validators=[MinValueValidator(1)])
+    unit_price = models.DecimalField("Sotish narxi", max_digits=14, decimal_places=2)
+    unit_cost = models.DecimalField("Tannarx", max_digits=14, decimal_places=2)
+    discount_pct = models.DecimalField("Chegirma %", max_digits=5, decimal_places=2, default=0,
+                                       validators=[MinValueValidator(0), MaxValueValidator(100)])
+    total_revenue = models.DecimalField(max_digits=16, decimal_places=2)
+    total_cost = models.DecimalField(max_digits=16, decimal_places=2)
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="manual")
+
+    class Meta:
+        ordering = ["-date", "-id"]
+        indexes = [models.Index(fields=["business", "date"]), models.Index(fields=["product", "date"])]
+
+    def compute_totals(self):
+        gross = Decimal(self.quantity) * Decimal(self.unit_price)
+        self.total_revenue = (gross * (Decimal(100) - Decimal(self.discount_pct)) / Decimal(100)).quantize(Decimal("0.01"))
+        self.total_cost = (Decimal(self.quantity) * Decimal(self.unit_cost)).quantize(Decimal("0.01"))
+
+    def save(self, *args, **kwargs):
+        self.compute_totals()
+        super().save(*args, **kwargs)
+
+    @property
+    def gross_profit(self):
+        return self.total_revenue - self.total_cost
+
+
+class InventoryMovement(Timestamped):
+    KIND_CHOICES = [("in", "Kirim"), ("out", "Sotuv"), ("adjust", "Tuzatish"), ("return", "Qaytarish")]
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="movements")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="movements")
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    quantity = models.IntegerField()  # signed: + adds stock, - removes stock
+    note = models.CharField(max_length=200, blank=True)
+    date = models.DateField()
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+
+class StockoutDay(models.Model):
+    """A day the product had zero stock. Zero sales on these days are not true zero demand,
+    so the forecasting engine excludes them from training."""
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="stockouts")
+    date = models.DateField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["product", "date"], name="uniq_stockout")]
+
+
+class Expense(Timestamped):
+    CATEGORY_CHOICES = [("rent", "Ijara"), ("salary", "Ish haqi"), ("utilities", "Kommunal"),
+                        ("marketing", "Marketing"), ("tax", "Soliq"), ("other", "Boshqa")]
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="expenses")
+    date = models.DateField("Sana")
+    category = models.CharField("Turi", max_length=20, choices=CATEGORY_CHOICES)
+    amount = models.DecimalField("Summa", max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    note = models.CharField("Izoh", max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["-date"]
+
+
+class Forecast(Timestamped):
+    """Cached result of the forecasting engine for one product."""
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="forecasts")
+    product = models.OneToOneField(Product, on_delete=models.CASCADE, related_name="forecast")
+    horizon_days = models.PositiveSmallIntegerField(default=30)
+    method = models.CharField(max_length=40)
+    qty = models.FloatField()
+    qty_low = models.FloatField()
+    qty_high = models.FloatField()
+    daily = models.JSONField(default=list)
+    mae = models.FloatField(null=True)
+    wmape = models.FloatField(null=True)
+    methods_compared = models.JSONField(default=dict)
+    confidence = models.CharField(max_length=10)  # high / medium / low / none
+    history_days = models.PositiveIntegerField(default=0)
+    trend_pct = models.FloatField(default=0)
+    note = models.CharField(max_length=240, blank=True)
+
+
+class Recommendation(Timestamped):
+    KIND_CHOICES = [("reorder", "Buyurtma"), ("low_stock", "Kam qoldiq"), ("growing", "O'sish"),
+                    ("declining", "Pasayish"), ("dead_stock", "Harakatsiz mol"), ("overstock", "Ortiqcha zaxira"),
+                    ("low_margin", "Past marja"), ("lost_sales", "Yo'qotilgan savdo")]
+    PRIORITY_CHOICES = [(1, "Yuqori"), (2, "O'rta"), (3, "Past")]
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="recommendations")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, null=True, blank=True)
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES)
+    priority = models.PositiveSmallIntegerField(choices=PRIORITY_CHOICES, default=2)
+    title = models.CharField(max_length=200)
+    detail = models.TextField()
+    action = models.CharField(max_length=200, blank=True)
+    impact = models.DecimalField(max_digits=16, decimal_places=0, default=0)  # so'm at stake
+    metrics = models.JSONField(default=dict)
+    is_done = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["is_done", "priority", "-impact"]
+
+
+class Benchmark(models.Model):
+    """Aggregated, anonymised metrics of a peer business. In the hackathon build these are
+    synthetic and flagged is_synthetic=True. Individual peers are never shown, only percentiles."""
+    business_type = models.CharField(max_length=20)
+    region = models.CharField(max_length=20)
+    peer_code = models.CharField(max_length=20)
+    sales_growth = models.FloatField()
+    gross_margin = models.FloatField()
+    avg_order_value = models.FloatField()
+    inventory_turnover = models.FloatField()
+    is_synthetic = models.BooleanField(default=True)
+
+
+class PartnerProfile(Timestamped):
+    PREF_CHOICES = [("supplier", "Yetkazib beruvchi qidiraman"), ("buyer", "Xaridor qidiraman"),
+                    ("both", "Ikkalasi ham")]
+    ROLE_CHOICES = [("retailer", "Chakana do'kon"), ("wholesaler", "Ulgurji"), ("manufacturer", "Ishlab chiqaruvchi")]
+    business = models.OneToOneField(Business, on_delete=models.CASCADE, null=True, blank=True, related_name="partner_profile")
+    display_name = models.CharField(max_length=120)
+    business_type = models.CharField(max_length=20)
+    region = models.CharField(max_length=20)
+    role = models.CharField("Rol", max_length=20, choices=ROLE_CHOICES, default="retailer")
+    offers = models.CharField("Taklif qiladigan mahsulotlar", max_length=400, blank=True,
+                              help_text="Vergul bilan ajrating: futbolka, jinsi, mato")
+    needs = models.CharField("Kerakli mahsulotlar", max_length=400, blank=True,
+                             help_text="Vergul bilan ajrating")
+    preference = models.CharField("Hamkorlik turi", max_length=10, choices=PREF_CHOICES, default="both")
+    contact_phone = models.CharField(max_length=32, blank=True)
+    contact_name = models.CharField(max_length=80, blank=True)
+    is_demo = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.display_name
+
+    @staticmethod
+    def tags(text):
+        return {t.strip().lower() for t in (text or "").split(",") if t.strip()}
+
+
+class PartnershipRequest(Timestamped):
+    STATUS_CHOICES = [("pending", "Kutilmoqda"), ("accepted", "Qabul qilindi"), ("declined", "Rad etildi")]
+    from_profile = models.ForeignKey(PartnerProfile, on_delete=models.CASCADE, related_name="sent")
+    to_profile = models.ForeignKey(PartnerProfile, on_delete=models.CASCADE, related_name="received")
+    message = models.CharField(max_length=300, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["from_profile", "to_profile"], name="uniq_request")]
+
+
+class LoginAttempt(models.Model):
+    """Failed sign-ins, used to lock out brute-force attempts per username and per IP."""
+    username = models.CharField(max_length=150, db_index=True)
+    ip = models.CharField(max_length=64, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)

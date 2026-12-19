@@ -1,0 +1,60 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Hamkorlar{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Hamkorlar</h1><p class="sub">Yetkazib beruvchi va xaridorlar sizga kerakli va siz taklif qiladigan mahsulotlar bo'yicha tanlanadi</p></div>
+  <span class="tag amber"><i data-lucide="flask-conical"></i>Hamkorlar ro'yxati demo</span>
+</div>
+
+<div class="grid g-main">
+  <div class="stack">
+    {% if incoming %}
+    <div class="card">
+      <div class="card-head"><h2>Sizga kelgan so'rovlar</h2><span class="meta">{{ incoming|length }}</span></div>
+      {% for q in incoming %}
+      <div class="match">
+        <div><h3>{{ q.from_profile.display_name }}<span class="tag">{{ q.from_profile.get_role_display }}</span></h3><div class="why"><span>"{{ q.message }}"</span><span class="muted">Taklif: {{ q.from_profile.offers }}</span></div></div>
+        <div class="m-side"><form method="post" action="{% url 'partner_respond' q.pk %}" style="display:flex; gap:8px">{% csrf_token %}
+          <button class="btn btn-sm btn-primary" name="action" value="accept">Qabul qilish</button><button class="btn btn-sm btn-ghost" name="action" value="decline">Rad etish</button></form>
+          <span class="locked"><i data-lucide="lock"></i>Qabul qilsangiz kontaktlar almashinadi</span></div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <div class="card-head"><h2>Mos hamkorlar</h2><span class="meta">{{ items|length }} ta</span></div>
+      {% for m in items %}{% with p=m.profile %}
+      <div class="match">
+        <div>
+          <h3>{{ p.display_name }}<span class="tag">{{ p.get_role_display }}</span><span class="tag">{{ p.region|region }}</span></h3>
+          <div class="why">{% for w in m.reasons %}<span>{{ w }}</span>{% endfor %}</div>
+        </div>
+        <div class="m-side">
+          <span class="score">{{ m.score }}% mos<span class="meter"><span style="width:{{ m.score|css }}%"></span></span></span>
+          {% if m.connected %}
+            <div class="contact"><b>{{ p.contact_phone }}</b><span class="sec">{{ p.contact_name }}</span></div>
+          {% elif m.sent %}
+            <span class="tag">So'rov yuborilgan</span>
+          {% elif m.incoming %}
+            <span class="tag amber">Sizga so'rov yuborgan</span>
+          {% else %}
+            <form method="post" action="{% url 'partner_request' p.pk %}">{% csrf_token %}<button class="btn btn-sm"><i data-lucide="send"></i>So'rov yuborish</button></form>
+            <span class="locked"><i data-lucide="lock"></i>Kontakt ikki tomon roziligidan keyin</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endwith %}{% empty %}
+      <div class="empty"><i data-lucide="handshake"></i><h3>Mos hamkor topilmadi</h3><p>O'ng tomonda kerakli va taklif qiladigan mahsulotlarni kiriting</p></div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <form method="post" class="card card-pad" style="align-self:start" novalidate>{% csrf_token %}
+    <h2 class="card-title">Sizning profilingiz</h2>
+    <p class="sec mt-8" style="font-size:13px">Moslik = kerakli ↔ taklif qilinadigan mahsulotlar kesishmasi (60%), rol, hudud va soha</p>
+    <div class="stack mt-16">{% for field in form %}{% include "core/_field.html" %}{% endfor %}</div>
+    <div class="form-actions"><button class="btn btn-primary">Saqlash</button></div>
+  </form>
+</div>
+{% endblock %}

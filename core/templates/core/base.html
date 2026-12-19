@@ -1,0 +1,26 @@
+{% load static %}<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}BIZNESCOPE{% endblock %} · BIZNESCOPE</title>
+  <link rel="stylesheet" href="{% static 'core/vendor/fonts.css' %}">
+  <link rel="stylesheet" href="{% static 'core/app.css' %}">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314213d'/%3E%3Cpath d='M9 22V10m4 12V10m3 12V10m4 12V10m3 12V10' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
+  {% block head %}{% endblock %}
+</head>
+<body>
+{% block body %}{% endblock %}
+{% if messages %}
+<div class="messages">
+  {% for m in messages %}<div class="toast {{ m.tags }}"><i data-lucide="{% if m.tags == 'error' %}alert-circle{% else %}check{% endif %}"></i>{{ m }}</div>{% endfor %}
+</div>
+{% endif %}
+<script src="{% static 'core/vendor/lucide.min.js' %}"></script>
+<script>
+  window.lucide && lucide.createIcons();
+  setTimeout(() => document.querySelectorAll('.toast').forEach(t => t.remove()), 5000);
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,47 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Hududiy reyting{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Hududiy reyting</h1><p class="sub">{{ current_business.get_business_type_display }} · {{ current_business.get_region_display }} · faqat anonim, umumlashtirilgan ko'rsatkichlar</p></div>
+  {% if r.synthetic %}<span class="tag amber"><i data-lucide="flask-conical"></i>Raqobatchilar ma'lumoti sintetik (demo)</span>{% endif %}
+</div>
+
+{% if r.enough %}
+<div class="card card-pad">
+  <div class="score-hero">
+    <div class="score-ring">
+      <svg width="148" height="148" viewBox="0 0 148 148"><circle cx="74" cy="74" r="64" fill="none" stroke="#efefed" stroke-width="10"/>
+        <circle cx="74" cy="74" r="64" fill="none" stroke="#157347" stroke-width="10" stroke-linecap="round" stroke-dasharray="{{ r.score|css }} 100" pathLength="100"/></svg>
+      <div class="v"><div><b>{{ r.score|num0 }}</b><span>persentil</span></div></div>
+    </div>
+    <div>
+      <h2>{{ r.total }} ta o'xshash do'kon orasida {{ r.rank }}-o'rin</h2>
+      <p>Sizning do'koningiz to'rtta ko'rsatkich bo'yicha o'rtacha {{ r.score|num0 }}% do'kondan yaxshiroq natija ko'rsatmoqda. Har bir ko'rsatkich sizning haqiqiy savdolaringizdan hisoblanadi; boshqa do'konlarning ma'lumoti faqat taqsimot sifatida ko'rinadi.</p>
+    </div>
+  </div>
+</div>
+
+<div class="card mt-16">
+  <div class="card-head"><h2>Ko'rsatkichlar</h2><div class="legend"><span><i class="band" style="background:#e2e2e0"></i>o'rtadagi 50% do'konlar</span><span><i style="background:#8a8a8a; width:2px; height:10px"></i>mediana</span><span><i class="band" style="background:#157347; width:8px; border-radius:50%"></i>siz</span></div></div>
+  <div class="mt-8">
+  {% for m in r.rows %}
+    <div class="dist-row">
+      <div class="lbl"><b>{{ m.label }}</b><span>{{ m.hint }}</span></div>
+      <div class="dist">
+        <div class="axis"></div>
+        <div class="iqr" style="left:{{ m.q25pos|css }}%; width:calc({{ m.q75pos|css }}% - {{ m.q25pos|css }}%)"></div>
+        <div class="med" style="left:{{ m.medpos|css }}%"></div>
+        <div class="you" style="left:{{ m.pos|css }}%"></div>
+        <span class="cap" style="left:{{ m.medpos|css }}%">mediana {% if m.unit == "so'm" %}{{ m.median|compact }}{% else %}{{ m.median|num1 }}{{ m.unit }}{% endif %}</span>
+      </div>
+      <div class="pct"><b>{% if m.unit == "so'm" %}{{ m.own|compact }}{% else %}{{ m.own|num1 }}{% if m.unit == '%' %}%{% else %}x{% endif %}{% endif %}</b><span>{{ m.pct|num0 }}-persentil</span></div>
+    </div>
+  {% endfor %}
+  </div>
+</div>
+{% else %}
+<div class="card"><div class="empty"><i data-lucide="users"></i><h3>Taqqoslash uchun do'konlar yetarli emas</h3><p>Maxfiylik uchun kamida {{ r.min_peers }} ta o'xshash do'kon kerak. Hozir: {{ r.peers }}</p></div></div>
+{% endif %}
+
+<div class="notice mt-16"><i data-lucide="shield-check"></i><div><b>Maxfiylik.</b> Hech bir do'konning alohida savdosi ko'rsatilmaydi — faqat 5 tadan ko'p do'kondan iborat guruhning taqsimoti. Ishtirok etishni sozlamalarda o'chirishingiz mumkin. Hakaton versiyasida raqobatchilar sintetik ma'lumot, sizning ko'rsatkichlaringiz esa haqiqiy.</div></div>
+{% endblock %}

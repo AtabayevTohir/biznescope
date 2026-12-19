@@ -1,0 +1,40 @@
+{% extends "core/app.html" %}
+{% block title %}Yangi savdo{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Yangi savdo</h1><p class="sub">Tushum, tannarx va yalpi foyda avtomatik hisoblanadi, qoldiq kamayadi</p></div>
+  <div class="head-actions"><a class="btn" href="{% url 'pos' %}"><i data-lucide="scan-barcode"></i>Skaner bilan tezroq</a></div>
+</div>
+<div class="grid g-main">
+<form method="post" class="card card-pad" novalidate>{% csrf_token %}
+  <div class="form-grid">
+    {% include "core/_field.html" with field=form.product full=1 %}
+    {% include "core/_field.html" with field=form.date %}
+    {% include "core/_field.html" with field=form.quantity %}
+    {% include "core/_field.html" with field=form.unit_price %}
+    {% include "core/_field.html" with field=form.discount_pct %}
+  </div>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">Saqlash</button><a class="btn btn-ghost" href="{% url 'sales' %}">Bekor qilish</a></div>
+</form>
+<aside class="card card-pad" style="align-self:start">
+  <h2 class="card-title">Hisob</h2>
+  <dl class="kv mt-16"><dt>Tushum</dt><dd id="c-rev">—</dd><dt>Tannarx</dt><dd id="c-cost">—</dd><dt>Yalpi foyda</dt><dd id="c-gp">—</dd><dt>Qoldiq</dt><dd id="c-stock">—</dd></dl>
+</aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const sel=document.getElementById('id_product'), q=document.getElementById('id_quantity'), pr=document.getElementById('id_unit_price'), dc=document.getElementById('id_discount_pct');
+  let prod=null; const fmt=n=>Math.round(n).toLocaleString('ru-RU')+" so'm";
+  async function load(){ prod=null; if(!sel.value) return calc(); const r=await fetch('/api/products/'+sel.value+'/'); if(r.ok){ prod=await r.json(); pr.placeholder=Math.round(prod.selling_price);} calc(); }
+  function calc(){ if(!prod){ ['c-rev','c-cost','c-gp','c-stock'].forEach(i=>document.getElementById(i).textContent='—'); return; }
+    const qty=parseInt(q.value)||0, price=parseFloat(pr.value)||parseFloat(prod.selling_price), d=parseFloat(dc.value)||0;
+    const rev=qty*price*(1-d/100), cost=qty*parseFloat(prod.purchase_cost);
+    document.getElementById('c-rev').textContent=fmt(rev); document.getElementById('c-cost').textContent=fmt(cost);
+    document.getElementById('c-gp').textContent=fmt(rev-cost);
+    const st=document.getElementById('c-stock'); st.textContent=prod.stock_quantity+' → '+(prod.stock_quantity-qty)+' '+prod.unit; st.className=(prod.stock_quantity-qty<0)?'neg':''; }
+  sel.addEventListener('change', load); [q,pr,dc].forEach(e=>e.addEventListener('input', calc)); load();
+})();
+</script>
+{% endblock %}

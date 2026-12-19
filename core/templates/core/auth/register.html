@@ -1,0 +1,25 @@
+{% extends "core/base.html" %}
+{% block title %}Ro'yxatdan o'tish{% endblock %}
+{% block body %}
+<div class="auth">
+  <div class="auth-form" style="max-width:560px">
+    <a class="brand" style="padding:0" href="{% url 'landing' %}"><span class="brand-mark">B</span><span class="brand-name">BIZNESCOPE</span></a>
+    <h1>Do'koningizni qo'shing</h1>
+    <p class="sub">Bepul. Faqat telefon yoki kompyuter kerak</p>
+    <form method="post" novalidate>{% csrf_token %}
+      <div class="form-grid">
+        {% include "core/_field.html" with field=form.business_name full=1 %}
+        {% include "core/_field.html" with field=form.business_type %}
+        {% include "core/_field.html" with field=form.region %}
+        {% include "core/_field.html" with field=form.first_name %}
+        {% include "core/_field.html" with field=form.username %}
+        {% include "core/_field.html" with field=form.password1 %}
+        {% include "core/_field.html" with field=form.password2 %}
+      </div>
+      <div class="form-actions"><button class="btn btn-primary btn-lg" style="flex:1" type="submit">Hisob yaratish</button></div>
+    </form>
+    <p class="sec mt-16" style="font-size:13px">Hisobingiz bormi? <a href="{% url 'login' %}" style="text-decoration:underline">Kirish</a></p>
+  </div>
+  <div class="auth-side">{% include "core/_receipt_preview.html" %}</div>
+</div>
+{% endblock %}

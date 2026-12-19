@@ -1,0 +1,10 @@
+{% if field.is_hidden %}{{ field }}{% elif field.field.widget.input_type == 'checkbox' %}
+<div class="field check-field {% if full %}full{% endif %}">{{ field }}<div><label for="{{ field.id_for_label }}">{{ field.label }}</label>{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}{% for e in field.errors %}<div class="err">{{ e }}</div>{% endfor %}</div></div>
+{% else %}
+<div class="field {% if field.errors %}has-err{% endif %} {% if full %}full{% endif %}">
+  <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+  {{ field }}
+  {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+  {% for e in field.errors %}<div class="err">{{ e }}</div>{% endfor %}
+</div>
+{% endif %}

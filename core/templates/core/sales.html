@@ -1,0 +1,59 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Savdolar{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Savdolar</h1><p class="sub">{{ page.paginator.count|num0 }} ta qator</p></div>
+  <div class="head-actions">
+    <a class="btn" href="{% url 'export_sales' %}"><i data-lucide="download"></i>CSV eksport</a>
+    <a class="btn" href="{% url 'pos' %}"><i data-lucide="scan-barcode"></i>Kassa</a>
+    <a class="btn btn-primary" href="{% url 'sale_create' %}"><i data-lucide="plus"></i>Savdo qo'shish</a>
+  </div>
+</div>
+<section class="grid g-stats">
+  <div class="card stat"><div class="stat-label">Tushum</div><div class="stat-value">{{ agg.rev|compact }}<small>so'm</small></div><div class="stat-foot">tanlangan filtr bo'yicha</div></div>
+  <div class="card stat"><div class="stat-label">Tannarx (COGS)</div><div class="stat-value">{{ agg.cost|compact }}<small>so'm</small></div><div class="stat-foot">sotilgan mol tannarxi</div></div>
+  <div class="card stat key"><div class="stat-label">Yalpi foyda</div><div class="stat-value">{{ agg.profit|compact }}<small>so'm</small></div><div class="stat-foot">tushum − tannarx</div></div>
+  <div class="card stat"><div class="stat-label">Sotilgan miqdor</div><div class="stat-value">{{ agg.qty|num0 }}</div><div class="stat-foot">birlik</div></div>
+</section>
+<div class="card mt-16">
+  <form class="toolbar" method="get">
+    <label class="input-icon"><i data-lucide="search"></i><input class="input" name="q" value="{{ f.q }}" placeholder="Mahsulot yoki chek raqami"></label>
+    <input class="input" type="date" name="start" value="{{ f.start }}" aria-label="Boshlanish sanasi">
+    <input class="input" type="date" name="end" value="{{ f.end }}" aria-label="Tugash sanasi">
+    <select class="input select" name="product"><option value="">Barcha mahsulotlar</option>{% for p in products %}<option value="{{ p.pk }}" {% if f.product == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
+    <select class="input select" name="source"><option value="">Barcha manbalar</option>{% for c, l in sources %}<option value="{{ c }}" {% if f.source == c %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <button class="btn" type="submit">Filtr</button>
+    {% if f.q or f.start or f.end or f.product or f.source %}<a class="btn btn-ghost" href="{% url 'sales' %}">Tozalash</a>{% endif %}
+  </form>
+  {% if page.object_list %}
+  <div class="table-wrap"><table class="t">
+    <thead><tr><th>Sana</th><th>Mahsulot</th><th>Chek</th><th class="r">Miqdor</th><th class="r">Narx</th><th class="r">Chegirma</th><th class="r">Tushum</th><th class="r">Yalpi foyda</th><th>Manba</th><th></th></tr></thead>
+    <tbody>
+    {% for s in page.object_list %}
+      <tr>
+        <td class="mono sec">{{ s.date|date:"d.m.Y" }}</td>
+        <td>{{ s.product.name }}</td>
+        <td class="mono muted" style="font-size:12px">{{ s.order_ref }}</td>
+        <td class="r mono">{{ s.quantity }}</td>
+        <td class="r mono">{{ s.unit_price|money }}</td>
+        <td class="r mono {% if s.discount_pct %}sec{% else %}muted{% endif %}">{% if s.discount_pct %}{{ s.discount_pct|num0 }}%{% else %}—{% endif %}</td>
+        <td class="r mono">{{ s.total_revenue|money }}</td>
+        <td class="r mono">{{ s.gross_profit|money }}</td>
+        <td><span class="tag">{{ s.get_source_display }}</span></td>
+        <td><form method="post" action="{% url 'sale_delete' s.pk %}" onsubmit="return confirm('Savdo o\'chirilsinmi? Qoldiq qaytariladi.')">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn-sm btn-ghost btn-danger" aria-label="O'chirish"><i data-lucide="trash-2"></i></button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="table-foot">
+    <span>{{ page.number }} / {{ page.paginator.num_pages }} sahifa</span>
+    <div class="pager">
+      {% if page.has_previous %}<a class="btn btn-sm" href="?{{ params }}&page={{ page.previous_page_number }}"><i data-lucide="chevron-left"></i></a>{% endif %}
+      {% if page.has_next %}<a class="btn btn-sm" href="?{{ params }}&page={{ page.next_page_number }}"><i data-lucide="chevron-right"></i></a>{% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="empty"><i data-lucide="receipt-text"></i><h3>Savdo topilmadi</h3><p>Filtrni o'zgartiring yoki yangi savdo qo'shing</p></div>
+  {% endif %}
+</div>
+{% endblock %}

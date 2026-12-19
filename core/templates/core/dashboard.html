@@ -1,0 +1,135 @@
+{% extends "core/app.html" %}{% load biz static %}
+{% block title %}Dashboard{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div>
+    <h1>{{ current_business.name }}</h1>
+    <p class="sub">{{ d.start|uzdate }} — {{ d.end|uzdate }}</p>
+  </div>
+  <div class="head-actions">
+    <div class="seg" role="tablist">
+      {% for code, label, days in periods %}<a href="?period={{ code }}" class="{% if code == period %}on{% endif %}">{{ label }}</a>{% endfor %}
+    </div>
+    <a class="btn" href="{% url 'pos' %}"><i data-lucide="scan-barcode"></i>Kassa</a>
+    <a class="btn btn-primary" href="{% url 'sale_create' %}"><i data-lucide="plus"></i>Savdo qo'shish</a>
+  </div>
+</div>
+
+{% if urgent %}
+<div class="urgent-strip">
+  {% for r in urgent %}
+  <a href="{% url 'recommendations' %}"><span class="dot p1"></span><span><b>{{ r.title }}</b> <span class="sec">· {{ r.action }}</span></span><i data-lucide="chevron-right" class="muted"></i></a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section class="grid g-stats">
+  <div class="card stat">
+    <div class="stat-label">Tushum</div>
+    <div class="stat-value">{{ d.revenue|compact }}<small>so'm</small></div>
+    <div class="stat-foot">{% if d.growth is not None %}{{ d.growth|change }} oldingi {{ d.period_label }}ga nisbatan{% else %}{{ d.units|num0 }} dona sotildi{% endif %}</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-label">Yalpi foyda</div>
+    <div class="stat-value">{{ d.gross_profit|compact }}<small>so'm</small></div>
+    <div class="stat-foot">Marja <span class="mono">{{ d.gross_margin|num1 }}%</span>{% if d.profit_growth is not None %} · {{ d.profit_growth|change }}{% endif %}</div>
+  </div>
+  <div class="card stat {% if d.net_profit is not None %}key{% endif %}">
+    <div class="stat-label">Sof foyda</div>
+    {% if d.net_profit is not None %}
+    <div class="stat-value">{{ d.net_profit|compact }}<small>so'm</small></div>
+    <div class="stat-foot">Xarajatlar <span class="mono">{{ d.expenses|compact }}</span> so'm</div>
+    {% else %}
+    <div class="stat-value muted">—</div>
+    <div class="stat-foot"><a href="{% url 'settings' %}" class="sec" style="text-decoration:underline">Xarajatlarni kiriting</a> — sof foyda hisoblanadi</div>
+    {% endif %}
+  </div>
+  <div class="card stat">
+    <div class="stat-label">Buyurtmalar</div>
+    <div class="stat-value">{{ d.orders|num0 }}</div>
+    <div class="stat-foot">O'rtacha chek <span class="mono">{{ d.aov|compact }}</span> so'm{% if d.orders_growth is not None %} · {{ d.orders_growth|change }}{% endif %}</div>
+  </div>
+</section>
+
+<section class="grid g-main mt-16">
+  <div class="card">
+    <div class="card-head">
+      <h2>Tushum va yalpi foyda</h2>
+      <div class="legend"><span><i style="background:#157347"></i>Tushum</span><span><i style="background:#a3a3a3"></i>Yalpi foyda</span></div>
+    </div>
+    <div class="card-body"><div class="chart-box tall"><canvas id="rev"></canvas></div></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Eng ko'p tushum</h2><span class="meta">{{ d.product_count }} mahsulot</span></div>
+    <div class="card-body">
+      {% if d.top_products %}
+      <div class="rank-list">
+        {% with top=d.top_products.0.rev %}
+        {% for p in d.top_products %}
+        <div class="rank-row">
+          <span class="name">{{ p.product__name }}</span><span class="val">{{ p.rev|compact }}</span>
+          <div class="bar"><span style="width:{{ p.rev|pct_of:top|css }}%"></span></div>
+        </div>
+        {% endfor %}
+        {% endwith %}
+      </div>
+      {% if d.best %}<p class="muted mt-16" style="font-size:13px">Eng ko'p sotilgan: <span class="sec">{{ d.best.product__name }}</span>, <span class="mono">{{ d.best.qty|num0 }}</span> dona</p>{% endif %}
+      {% else %}
+      <div class="empty"><i data-lucide="inbox"></i><p>Bu davrda savdo yo'q</p></div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="grid g-3 mt-16">
+  <div class="card">
+    <div class="card-head"><h2>Kategoriyalar</h2><span class="meta">ulush</span></div>
+    <div class="card-body">
+      <div class="rank-list">
+        {% for c in d.categories %}
+        <div class="rank-row">
+          <span class="name">{{ c.name }}</span><span class="val">{{ c.share|num1 }}%</span>
+          <div class="bar"><span style="width:{{ c.share|css }}%"></span></div>
+        </div>
+        {% empty %}<p class="muted">Ma'lumot yo'q</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Sekin sotilayotgan</h2><a class="meta" href="{% url 'recommendations' %}?kind=dead_stock">tavsiyalar</a></div>
+    <div class="card-body">
+      <div class="rank-list">
+        {% for s in d.slow_movers %}
+        <div class="rank-row" style="align-items:center">
+          <span class="name">{{ s.product.name }}<br><span class="muted mono" style="font-size:12px">{{ s.qty|num0 }} sotildi · qoldiq {{ s.product.stock_quantity }}</span></span>
+          {% with m=pm|get:s.product.id %}{% runway m.days_left current_business.lead_time_days %}{% endwith %}
+        </div>
+        {% empty %}<p class="muted">Hammasi yaxshi sotilmoqda</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Oxirgi savdolar</h2><a class="meta" href="{% url 'sales' %}">hammasi</a></div>
+    <div class="table-wrap">
+      <table class="t">
+        <tbody>
+        {% for s in d.recent %}
+          <tr>
+            <td class="name-cell"><b>{{ s.product.name }}</b><span>{{ s.date|uzdate:"short" }} · {{ s.quantity }} {{ s.product.unit }}</span></td>
+            <td class="r num mono">{{ s.total_revenue|money }}</td>
+          </tr>
+        {% empty %}<tr><td class="muted">Hali savdo yo'q</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'core/vendor/chart.umd.js' %}"></script>
+<script src="{% static 'core/charts.js' %}"></script>
+<script>
+  const series = {{ series|json_safe }};
+  BizCharts.revenue(document.getElementById('rev'), series);
+</script>
+{% endblock %}

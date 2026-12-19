@@ -1,0 +1,113 @@
+{% extends "core/app.html" %}{% load static %}
+{% block title %}Kassa{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Kassa</h1><p class="sub">Barkodni skanerlang — telefon kamerasi yoki USB skaner. Qoldiq va tahlil darhol yangilanadi</p></div>
+</div>
+<div class="pos-grid">
+  <div class="card scan-box">
+    <div class="scan-wrap">
+      <i data-lucide="scan-barcode"></i>
+      <input id="scan" class="input scan-input" autocomplete="off" autofocus placeholder="Barkod, SKU yoki mahsulot nomi">
+    </div>
+    <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap">
+      <button class="btn" id="cam"><i data-lucide="camera"></i><span>Kamerani yoqish</span></button>
+      <span class="scan-hint hide-sm" style="margin:0; align-items:center"><span><span class="kbd">Enter</span> qo'shish</span><span><span class="kbd">↑</span><span class="kbd">↓</span> tanlash</span></span>
+    </div>
+    <div id="reader" class="hide"></div>
+    <div id="notfound" class="notice warn mt-16 hide"><i data-lucide="alert-triangle"></i><div><b>Barkod topilmadi: <span class="mono" id="nf-code"></span></b><div class="mt-8"><a class="btn btn-sm" id="nf-add" href="#"><i data-lucide="plus"></i>Yangi mahsulot sifatida qo'shish</a></div></div></div>
+    <div class="results" id="results"></div>
+  </div>
+
+  <div class="basket">
+    <div class="receipt">
+      <div class="rc-head"><div class="rc-title">{{ current_business.name }}</div><div class="rc-sub" id="rc-date"></div></div>
+      <div id="lines"><div class="bk-empty">Savat bo'sh. Mahsulotni skanerlang</div></div>
+      <div class="rc-total"><span>JAMI</span><span id="total">0 so'm</span></div>
+      <div class="rc-row" style="padding-top:2px"><span class="rc-meta" id="count">0 ta mahsulot</span></div>
+      <div class="barcode"></div>
+    </div>
+    <div style="display:flex; gap:8px; margin-top:24px">
+      <button class="btn btn-accent btn-lg" id="checkout" style="flex:1" disabled><i data-lucide="check"></i>Sotuvni yakunlash</button>
+      <button class="btn btn-lg btn-ghost" id="clear" title="Savatni tozalash"><i data-lucide="x"></i></button>
+    </div>
+    <p class="muted mt-8" style="font-size:12px" id="status"></p>
+  </div>
+</div>
+{% csrf_token %}
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'core/vendor/html5-qrcode.min.js' %}"></script>
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const csrf=document.querySelector('[name=csrfmiddlewaretoken]').value;
+  const fmt=n=>Math.round(n).toLocaleString('ru-RU')+" so'm";
+  const basket=new Map(); let results=[], active=0, scanner=null, lastCode='', lastAt=0;
+  const d=new Date(); $('rc-date').textContent=d.toLocaleDateString('ru-RU')+' · '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+
+  function render(){
+    const lines=$('lines');
+    if(!basket.size){ lines.innerHTML='<div class="bk-empty">Savat bo\'sh. Mahsulotni skanerlang</div>'; }
+    else { lines.innerHTML=''; for(const [id,it] of basket){
+      const row=document.createElement('div'); row.className='bk-line';
+      const over=it.qty>it.p.stock_quantity;
+      row.innerHTML=`<div class="nm">${esc(it.p.name)}<small>${fmt(it.p.selling_price)} × ${it.qty}${over?' · <span style="color:#dc2626">qoldiq '+it.p.stock_quantity+'</span>':''}</small></div>
+        <span class="qty"><button data-a="-" aria-label="Kamaytirish">−</button><span>${it.qty}</span><button data-a="+" aria-label="Ko'paytirish">+</button></span>
+        <span>${fmt(it.qty*it.p.selling_price)}</span>`;
+      row.querySelectorAll('button').forEach(b=>b.onclick=()=>{ it.qty+=b.dataset.a==='+'?1:-1; if(it.qty<=0) basket.delete(id); render(); });
+      lines.appendChild(row); } }
+    let total=0, n=0, bad=false; for(const it of basket.values()){ total+=it.qty*it.p.selling_price; n+=it.qty; if(it.qty>it.p.stock_quantity) bad=true; }
+    $('total').textContent=fmt(total); $('count').textContent=n+' ta mahsulot'; $('checkout').disabled=!basket.size||bad;
+    $('status').textContent=bad?"Ba'zi mahsulotlar qoldiqdan ko'p":'';
+  }
+  function esc(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+  function add(p){ const it=basket.get(p.id)||{p,qty:0}; it.qty+=1; basket.set(p.id,it); render(); $('notfound').classList.add('hide'); $('scan').value=''; $('results').innerHTML=''; results=[]; }
+  async function lookup(code){
+    const r=await fetch('/api/lookup/?code='+encodeURIComponent(code)); const j=await r.json();
+    if(j.found){ add(j.product); return true; }
+    return false;
+  }
+  function showNotFound(code){ $('nf-code').textContent=code; $('nf-add').href='{% url "product_create" %}?barcode='+encodeURIComponent(code)+'&next={% url "pos" %}'; $('notfound').classList.remove('hide'); if(window.lucide) lucide.createIcons(); }
+  async function search(q){
+    if(!q){ $('results').innerHTML=''; results=[]; return; }
+    const r=await fetch('/api/search/?q='+encodeURIComponent(q)); results=await r.json(); active=0; drawResults();
+  }
+  function drawResults(){
+    $('results').innerHTML=results.map((p,i)=>`<button class="result ${i===active?'active':''}" data-i="${i}"><div><b>${esc(p.name)}</b><span>${esc(p.sku)}${p.barcode?' · '+esc(p.barcode):''}</span></div><span class="mono sec">${p.stock_quantity} ${esc(p.unit)}</span><span class="mono">${fmt(p.selling_price)}</span></button>`).join('');
+    $('results').querySelectorAll('.result').forEach(b=>b.onclick=()=>add(results[+b.dataset.i]));
+  }
+  let t=null;
+  $('scan').addEventListener('input', e=>{ clearTimeout(t); const v=e.target.value.trim(); t=setTimeout(()=>{ if(!/^\d{8,14}$/.test(v)) search(v); },180); });
+  $('scan').addEventListener('keydown', async e=>{
+    if(e.key==='ArrowDown'){ active=Math.min(active+1,results.length-1); drawResults(); e.preventDefault(); }
+    if(e.key==='ArrowUp'){ active=Math.max(active-1,0); drawResults(); e.preventDefault(); }
+    if(e.key==='Enter'){ e.preventDefault(); const v=$('scan').value.trim(); if(!v) return;
+      if(await lookup(v)) return;
+      if(results.length) return add(results[active]);
+      if(/^\d{6,14}$/.test(v)) showNotFound(v); else search(v); }
+  });
+  $('cam').onclick=async()=>{
+    const box=$('reader'), label=$('cam').querySelector('span');
+    if(scanner){ await scanner.stop(); scanner=null; box.classList.add('hide'); label.textContent='Kamerani yoqish'; return; }
+    if(!window.Html5Qrcode){ alert("Kamera kutubxonasi yuklanmadi (internet kerak)"); return; }
+    box.classList.remove('hide'); scanner=new Html5Qrcode('reader'); label.textContent="Kamerani o'chirish";
+    try{ await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:120}}, async code=>{
+        const now=Date.now(); if(code===lastCode && now-lastAt<1500) return; lastCode=code; lastAt=now;
+        if(!(await lookup(code))) showNotFound(code); });
+    }catch(err){ box.classList.add('hide'); scanner=null; label.textContent='Kamerani yoqish'; alert("Kamerani ochib bo'lmadi. Brauzer ruxsatini tekshiring. Telefonda kamera faqat HTTPS orqali ishlaydi."); }
+  };
+  $('clear').onclick=()=>{ basket.clear(); render(); $('scan').focus(); };
+  $('checkout').onclick=async()=>{
+    $('checkout').disabled=true;
+    const items=[...basket.values()].map(it=>({product_id:it.p.id, quantity:it.qty}));
+    const r=await fetch('/api/orders/',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify({items})});
+    const j=await r.json();
+    if(r.ok){ basket.clear(); render(); $('status').innerHTML='Sotildi: <span class="mono">'+esc(j.order_ref)+'</span> · '+fmt(parseFloat(j.total))+' · <a href="{% url "dashboard" %}?period=today" style="text-decoration:underline">bugungi natija</a>'; }
+    else { $('status').textContent=j.detail||'Xatolik'; $('checkout').disabled=false; }
+    $('scan').focus();
+  };
+  render();
+})();
+</script>
+{% endblock %}

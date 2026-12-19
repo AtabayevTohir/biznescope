@@ -1,0 +1,63 @@
+{% extends "core/app.html" %}{% load static %}
+{% block title %}{% if obj %}Tahrirlash{% else %}Yangi mahsulot{% endif %}{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>{% if obj %}{{ obj.name }}{% else %}Yangi mahsulot{% endif %}</h1><p class="sub">{% if obj %}SKU {{ obj.sku }}{% else %}Barkodni skaner bilan yoki qo'lda kiriting{% endif %}</p></div>
+</div>
+<div class="grid g-main">
+<form method="post" class="card card-pad" novalidate>{% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  {% for e in form.non_field_errors %}<div class="notice warn" style="margin-bottom:16px"><i data-lucide="alert-triangle"></i>{{ e }}</div>{% endfor %}
+  <div class="form-grid">
+    {% include "core/_field.html" with field=form.name full=1 %}
+    {% include "core/_field.html" with field=form.sku %}
+    <div class="field {% if form.barcode.errors %}has-err{% endif %}">
+      <label for="{{ form.barcode.id_for_label }}">Barkod</label>
+      <div style="display:flex; gap:8px">{{ form.barcode }}<button type="button" class="btn" id="cam-btn" title="Kamera bilan skanerlash"><i data-lucide="camera"></i></button></div>
+      {% for e in form.barcode.errors %}<div class="err">{{ e }}</div>{% endfor %}
+      <div id="reader" class="hide"></div>
+    </div>
+    {% include "core/_field.html" with field=form.category %}
+    {% include "core/_field.html" with field=form.unit %}
+    {% include "core/_field.html" with field=form.size %}
+    {% include "core/_field.html" with field=form.color %}
+    {% include "core/_field.html" with field=form.selling_price %}
+    {% include "core/_field.html" with field=form.purchase_cost %}
+    {% include "core/_field.html" with field=form.stock_quantity %}
+    {% include "core/_field.html" with field=form.min_stock %}
+  </div>
+  <datalist id="category-list">{% for c in form.category_choices %}<option value="{{ c }}">{% endfor %}</datalist>
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">Saqlash</button>
+    <a class="btn btn-ghost" href="{% if next %}{{ next }}{% else %}{% url 'products' %}{% endif %}">Bekor qilish</a>
+  </div>
+</form>
+<aside class="card card-pad" style="align-self:start">
+  <h2 class="card-title">Marja</h2>
+  <p class="sec mt-8" style="font-size:13px">Sotish narxi va tannarx kiritilgach, har bir sotuvdan qancha foyda qolishi ko'rinadi.</p>
+  <dl class="kv mt-16"><dt>Bir dona foyda</dt><dd id="m-abs">—</dd><dt>Marja</dt><dd id="m-pct">—</dd></dl>
+</aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'core/vendor/html5-qrcode.min.js' %}"></script>
+<script>
+(function(){
+  const price = document.getElementById('id_selling_price'), cost = document.getElementById('id_purchase_cost');
+  function upd(){ const p=parseFloat(price.value), c=parseFloat(cost.value);
+    if(p>0 && c>=0){ document.getElementById('m-abs').textContent=Math.round(p-c).toLocaleString('ru-RU')+" so'm";
+      document.getElementById('m-pct').textContent=((p-c)/p*100).toFixed(1).replace('.',',')+'%'; } }
+  price.addEventListener('input', upd); cost.addEventListener('input', upd); upd();
+  let scanner=null;
+  document.getElementById('cam-btn').addEventListener('click', async ()=>{
+    const box=document.getElementById('reader');
+    if(scanner){ await scanner.stop(); scanner=null; box.classList.add('hide'); return; }
+    if(!window.Html5Qrcode){ alert("Kamera kutubxonasi yuklanmadi (internet kerak)"); return; }
+    box.classList.remove('hide'); scanner=new Html5Qrcode('reader');
+    try{ await scanner.start({facingMode:'environment'}, {fps:10, qrbox:{width:260,height:120}}, (txt)=>{
+      document.getElementById('id_barcode').value=txt; scanner.stop(); scanner=null; box.classList.add('hide'); });
+    }catch(e){ box.classList.add('hide'); scanner=null; alert("Kamerani ochib bo'lmadi. Brauzer ruxsatini va HTTPS yoki localhost manzilini tekshiring."); }
+  });
+})();
+</script>
+{% endblock %}

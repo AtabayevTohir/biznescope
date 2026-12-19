@@ -1,0 +1,99 @@
+{% extends "core/base.html" %}{% load biz %}
+{% block title %}Kichik do'kon uchun savdo maslahatchisi{% endblock %}
+{% block body %}
+<header class="lp-nav">
+  <a class="brand" style="padding:0" href="/"><span class="brand-mark">B</span><span class="brand-name">BIZNESCOPE</span></a>
+  <nav class="links">
+    <a class="hide-sm" href="#qanday">Qanday ishlaydi</a>
+    <a class="hide-sm" href="#farq">Farqi</a>
+    <a class="hide-sm" href="#narx">Narx</a>
+    {% if user.is_authenticated %}<a class="btn btn-primary btn-sm" href="{% url 'dashboard' %}">Dashboard</a>
+    {% else %}<a href="{% url 'login' %}">Kirish</a><a class="btn btn-primary btn-sm" href="{% url 'register' %}">Bepul boshlash</a>{% endif %}
+  </nav>
+</header>
+
+<section class="hero">
+  <div>
+    <h1>Do'koningiz nimani qancha buyurtma qilishini biladi</h1>
+    <p class="lead">Savdoni telefon kamerasi bilan yozing. BIZNESCOPE keyingi oy talabini hisoblaydi va har kuni aytadi: nimani buyurtma qilish, nimani chegirmaga qo'yish, qaysi mahsulot pulni muzlatib turibdi.</p>
+    <div class="cta">
+      <a class="btn btn-primary btn-lg" href="{% url 'register' %}">Bepul boshlash</a>
+      <a class="btn btn-lg" href="{% url 'login' %}">Demo do'konni ko'rish</a>
+    </div>
+    <div class="proof">
+      <span><i data-lucide="smartphone"></i>Faqat telefon kerak</span>
+      <span><i data-lucide="languages"></i>O'zbek tilida</span>
+      <span><i data-lucide="store"></i>Kiyim, oziq-ovqat, kosmetika va boshqa do'konlar</span>
+    </div>
+  </div>
+  <div class="preview" aria-hidden="true">
+    <div class="card app-card">
+      <div style="display:flex; justify-content:space-between; align-items:center">
+        <div><div class="muted" style="font-size:12px">Keyingi 30 kun · kutilayotgan tushum</div><div class="stat-value" style="margin-top:4px">118,4 mln<small>so'm</small></div></div>
+        <span class="tag green">±18% xato</span>
+      </div>
+      <svg viewBox="0 0 420 150" width="100%" height="150" style="margin-top:16px; display:block">
+        <g stroke="rgba(23,23,23,0.06)"><line x1="0" y1="30" x2="420" y2="30"/><line x1="0" y1="75" x2="420" y2="75"/><line x1="0" y1="120" x2="420" y2="120"/></g>
+        <path d="M280 70 C 310 62, 340 58, 370 52 S 410 44, 420 40 L 420 96 C 400 100, 370 104, 340 104 S 300 108, 280 100 Z" fill="rgba(21,115,71,0.12)"/>
+        <path d="M0 110 C 20 104, 30 116, 50 100 S 80 92, 100 98 S 130 84, 150 90 S 180 74, 200 82 S 230 70, 250 76 S 270 80, 280 84" fill="none" stroke="#14213d" stroke-width="1.5"/>
+        <path d="M280 84 C 310 82, 340 80, 370 76 S 410 70, 420 68" fill="none" stroke="#157347" stroke-width="2" stroke-dasharray="5 4"/>
+        <line x1="280" y1="10" x2="280" y2="140" stroke="rgba(23,23,23,0.18)" stroke-dasharray="2 3"/>
+        <text x="286" y="20" font-family="Geist Mono, monospace" font-size="11" fill="#737373">bugun</text>
+      </svg>
+      <div style="display:flex; flex-direction:column; gap:10px; margin-top:12px; font-size:13px">
+        <div style="display:flex; justify-content:space-between; align-items:center"><span>Erkaklar xudisi</span><span class="runway short"><span class="rw-text">2 kun qoldi</span><span class="rw-track"><span style="width:6%"></span></span></span></div>
+        <div style="display:flex; justify-content:space-between; align-items:center"><span>Ayollar kardigani</span><span class="runway ok"><span class="rw-text">31 kun qoldi</span><span class="rw-track"><span style="width:52%"></span></span></span></div>
+      </div>
+    </div>
+    {% include "core/_receipt_preview.html" %}
+  </div>
+</section>
+
+<section class="lp-section" id="qanday">
+  <h2>Uch qadam: yozing, tahlil qiling, qaror qiling</h2>
+  <p class="lead">Kichik do'konlarning ko'pchiligi hali daftar yoki Excelda ishlaydi. Shuning uchun boshlash uchun hech qanday qo'shimcha jihoz kerak emas.</p>
+  <div class="steps">
+    <div class="card step"><span class="n">01</span><h3>Savdoni yozing</h3><p>Telefon kamerasi yoki arzon USB skaner bilan barkodni o'qiting. Eski savdolarni Excel/CSV orqali yuklang.</p><span class="tag when">Bugun</span></div>
+    <div class="card step"><span class="n">02</span><h3>Prognoz va tahlil</h3><p>Har bir mahsulot uchun to'rtta usul sinab ko'riladi, eng aniqi tanlanadi. Xato darajasi ochiq ko'rsatiladi.</p><span class="tag when">Avtomatik</span></div>
+    <div class="card step"><span class="n">03</span><h3>Aniq harakat</h3><p>"Xudidan 130–160 dona buyurtma bering", "Kepkani to'xtating". Buyurtma varaqasini chop eting.</p><span class="tag when">Har kuni</span></div>
+  </div>
+</section>
+
+<section class="lp-section" id="farq">
+  <h2>Kassa dasturi yozadi. BIZNESCOPE maslahat beradi</h2>
+  <p class="lead">Kassa tizimlari nima sotilganini qayd qiladi. Biz shu ma'lumotdan keyingi qadamni hisoblaymiz va kassa sotib olishga hali tayyor bo'lmagan kichik do'konlarga xizmat qilamiz.</p>
+  <div class="card compare table-wrap">
+    <table class="t">
+      <thead><tr><th></th><th>Odatiy kassa dasturi</th><th>BIZNESCOPE</th></tr></thead>
+      <tbody>
+        <tr><td>Kim uchun</td><td>O'rta do'konlar va tarmoqlar</td><td class="yes">Daftar va Excelda ishlaydigan kichik do'konlar</td></tr>
+        <tr><td>Jihoz</td><td>Kassa apparati, skaner, printer</td><td class="yes">Telefonning o'zi</td></tr>
+        <tr><td>Asosiy natija</td><td>Hisobotlar</td><td class="yes">Buyurtma miqdori, chegirma va zaxira bo'yicha tavsiya</td></tr>
+        <tr><td>Talab prognozi</td><td>Odatda yo'q</td><td class="yes">30 kunlik, oraliq va xato darajasi bilan</td></tr>
+        <tr><td>Hududiy taqqoslash</td><td>Yo'q</td><td class="yes">O'xshash do'konlar orasida anonim reyting</td></tr>
+        <tr><td>Mavjud kassa bilan</td><td>—</td><td class="yes">CSV import, keyin integratsiya</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="lp-section" id="narx">
+  <h2>Narx</h2>
+  <p class="lead">Bepul boshlang. Prognoz va tavsiyalar foyda keltirgandagina to'lang.</p>
+  <div class="grid g-2 mt-24" style="max-width:760px">
+    {% for p in plans %}
+    <div class="card plan {% if p.code == 'pro' %}on{% endif %}">
+      <b style="font-weight:500">{{ p.name }}</b>
+      <div class="price">{% if p.price %}{{ p.price|money }}<small> so'm / oy</small>{% else %}0<small> so'm</small>{% endif %}</div>
+      <ul>{% for f in p.features %}<li><i data-lucide="check"></i>{{ f }}</li>{% endfor %}</ul>
+      <a class="btn {% if p.code == 'pro' %}btn-primary{% endif %}" href="{% url 'register' %}">Boshlash</a>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<footer class="lp-foot">
+  <span>BIZNESCOPE · Urganch</span>
+  <span>Yo'l xaritasi: telefon skaner → yengil kassa → mavjud kassa tizimlari bilan integratsiya</span>
+</footer>
+{% endblock %}

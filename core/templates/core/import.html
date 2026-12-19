@@ -1,0 +1,63 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Import{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>CSV import</h1><p class="sub">Daftar, Excel yoki boshqa kassa dasturidan savdo tarixini yuklang. Format avtomatik aniqlanadi</p></div>
+  <div class="head-actions"><a class="btn" href="{% url 'import_template' %}"><i data-lucide="download"></i>Shablon</a></div>
+</div>
+
+{% if result %}
+<div class="card card-pad" style="margin-bottom:16px">
+  <div style="display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap">
+    <div><h2 class="card-title">Import natijasi</h2><p class="sec mt-8" style="font-size:13px">Format: <span class="mono">{{ result.fmt }}</span>{% if result.shift_days %} · sanalar {{ result.shift_days }} kunga surildi{% endif %}</p></div>
+    {% if result.imported %}<a class="btn btn-primary" href="{% url 'forecast' %}">Prognozni ko'rish</a>{% endif %}
+  </div>
+  <dl class="kv mt-16" style="max-width:420px">
+    <dt>O'qilgan qatorlar</dt><dd>{{ result.rows_read|num0 }}</dd>
+    <dt>Import qilindi</dt><dd class="pos">{{ result.imported|num0 }}</dd>
+    <dt>O'tkazib yuborildi</dt><dd>{{ result.skipped|num0 }}</dd>
+    <dt>Yangi mahsulotlar</dt><dd>{{ result.products_created }}</dd>
+    {% if result.date_from %}<dt>Davr</dt><dd>{{ result.date_from|date:"d.m.Y" }} – {{ result.date_to|date:"d.m.Y" }}</dd>{% endif %}
+  </dl>
+  {% if result.errors %}<div class="notice warn mt-16"><i data-lucide="alert-triangle"></i><div>{% for e in result.errors %}<div>{{ e }}</div>{% endfor %}</div></div>{% endif %}
+</div>
+{% endif %}
+
+<div class="grid g-main">
+  <form method="post" enctype="multipart/form-data" class="card card-pad" novalidate>{% csrf_token %}
+    <label class="drop" id="drop">
+      <i data-lucide="file-up"></i>
+      <b style="font-weight:500" id="drop-name">CSV faylni shu yerga tashlang yoki tanlang</b>
+      <span class="muted" style="font-size:13px">60 MB gacha · vergul yoki nuqta-vergul bilan ajratilgan</span>
+      {{ form.file }}
+    </label>
+    {% for e in form.file.errors %}<div class="err mt-8" style="color:var(--neg); font-size:13px">{{ e }}</div>{% endfor %}
+    <div class="stack mt-24">
+      {% include "core/_field.html" with field=form.shift_to_today %}
+      {% include "core/_field.html" with field=form.reduce_stock %}
+      <div style="max-width:240px">{% include "core/_field.html" with field=form.store %}</div>
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit"><i data-lucide="upload"></i>Import qilish</button></div>
+  </form>
+
+  <div class="card" style="align-self:start">
+    <div class="card-head"><h2>Qo'llab-quvvatlanadigan formatlar</h2></div>
+    <div class="card-body" style="padding:8px 0 0">
+      <div class="fmt"><b>BIZNESCOPE</b><p class="sec" style="font-size:13px">Excel yoki daftardan ko'chirilgan savdolar. Yangi SKU bo'lsa mahsulot yaratiladi</p><code>date, sku, quantity, unit_price, discount_pct, unit_cost</code></div>
+      <div class="fmt"><b>Kaggle · Store Item Demand Forecasting</b><p class="sec" style="font-size:13px">5 yillik kunlik savdo, 50 mahsulot. Tanlangan do'kon import qilinadi</p><code>date, store, item, sales</code></div>
+      <div class="fmt"><b>Kaggle · Online Retail II</b><p class="sec" style="font-size:13px">Haqiqiy cheklar. Bekor qilingan cheklar chiqarib tashlanadi, eng ko'p sotilgan 60 mahsulot olinadi</p><code>Invoice, StockCode, Description, Quantity, InvoiceDate, Price</code></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const drop=document.getElementById('drop'), input=drop.querySelector('input[type=file]'), name=document.getElementById('drop-name');
+  input.addEventListener('change',()=>{ if(input.files[0]) name.textContent=input.files[0].name; });
+  ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault(); drop.classList.add('over');}));
+  ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault(); drop.classList.remove('over');}));
+  drop.addEventListener('drop',e=>{ input.files=e.dataTransfer.files; if(input.files[0]) name.textContent=input.files[0].name; });
+})();
+</script>
+{% endblock %}

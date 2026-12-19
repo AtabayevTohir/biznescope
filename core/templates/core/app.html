@@ -1,0 +1,39 @@
+{% extends "core/base.html" %}
+{% block body %}
+<div class="shell">
+  <aside class="side" id="side">
+    <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">B</span><span class="brand-name">BIZNESCOPE</span></a>
+    <div class="shop-chip"><b>{{ current_business.name }}</b><span>{{ current_business.get_business_type_display }} · {{ current_business.get_region_display }}</span></div>
+
+    <div class="nav-label">Do'kon</div>
+    <nav class="nav">
+      <a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}on{% endif %}"><i data-lucide="layout-dashboard"></i>Dashboard</a>
+      <a href="{% url 'pos' %}" class="{% if nav == 'pos' %}on{% endif %}"><i data-lucide="scan-barcode"></i>Kassa</a>
+      <a href="{% url 'sales' %}" class="{% if nav == 'sales' %}on{% endif %}"><i data-lucide="receipt-text"></i>Savdolar</a>
+      <a href="{% url 'products' %}" class="{% if nav == 'products' %}on{% endif %}"><i data-lucide="package"></i>Mahsulotlar</a>
+      <a href="{% url 'import' %}" class="{% if nav == 'import' %}on{% endif %}"><i data-lucide="file-up"></i>Import</a>
+    </nav>
+
+    <div class="nav-label">Tahlil</div>
+    <nav class="nav">
+      <a href="{% url 'forecast' %}" class="{% if nav == 'forecast' %}on{% endif %}"><i data-lucide="trending-up"></i>Prognoz</a>
+      <a href="{% url 'recommendations' %}" class="{% if nav == 'recs' %}on{% endif %}"><i data-lucide="list-checks"></i>Tavsiyalar{% if rec_count %}<span class="count">{{ rec_count }}</span>{% endif %}</a>
+      <a href="{% url 'ranking' %}" class="{% if nav == 'ranking' %}on{% endif %}"><i data-lucide="bar-chart-3"></i>Hududiy reyting</a>
+      <a href="{% url 'matching' %}" class="{% if nav == 'matching' %}on{% endif %}"><i data-lucide="handshake"></i>Hamkorlar</a>
+    </nav>
+
+    <div class="side-foot">
+      <nav class="nav"><a href="{% url 'settings' %}" class="{% if nav == 'settings' %}on{% endif %}"><i data-lucide="settings"></i>Sozlamalar</a></nav>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit"><i data-lucide="log-out"></i>Chiqish</button></form>
+    </div>
+  </aside>
+  <div class="scrim" onclick="document.body.classList.remove('nav-open')"></div>
+  <main class="main">
+    <div class="topbar">
+      <a class="brand" style="padding:0" href="{% url 'dashboard' %}"><span class="brand-mark">B</span><span class="brand-name">BIZNESCOPE</span></a>
+      <button class="btn btn-ghost btn-sm" onclick="document.body.classList.toggle('nav-open')" aria-label="Menyu"><i data-lucide="menu"></i></button>
+    </div>
+    <div class="page">{% block page %}{% endblock %}</div>
+  </main>
+</div>
+{% endblock %}

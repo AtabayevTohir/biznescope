@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}
+{% block title %}Setup{% endblock %}
+{% block body %}
+<div style="max-width:560px; margin:64px auto; padding:0 24px">
+  <h1 style="font-size:24px; font-weight:500">Deployment setup</h1>
+  <p class="sec mt-8">Run once after deploying: first <b>Migrate</b>, then <b>Seed demo data</b>. Remove SETUP_TOKEN afterwards.</p>
+  <form method="post" class="card card-pad mt-24" autocomplete="off">{% csrf_token %}
+    <div class="field"><label for="token">Setup token</label><input class="input" id="token" name="token" type="password" required></div>
+    <div class="form-actions">
+      <button class="btn btn-primary" name="action" value="migrate">Migrate</button>
+      <button class="btn" name="action" value="seed">Seed demo data</button>
+    </div>
+  </form>
+  {% if result %}<pre class="card card-pad mt-16" style="white-space:pre-wrap; font-family:var(--mono); font-size:12px">{{ result }}</pre>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Tavsiyalar{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Tavsiyalar</h1><p class="sub">Har bir tavsiya hisoblangan ko'rsatkichdan kelib chiqadi. Xavf ostidagi summa: <span class="mono">{{ impact|money }}</span> so'm</p></div>
+  <form method="post" class="head-actions">{% csrf_token %}<button class="btn" type="submit"><i data-lucide="refresh-cw"></i>Qayta tahlil</button><button class="btn" type="button" onclick="window.print()"><i data-lucide="printer"></i>Buyurtma varaqasi</button></form>
+</div>
+
+<div class="chips no-print" style="margin-bottom:16px">
+  <a class="chip {% if not kind %}on{% endif %}" href="{% url 'recommendations' %}">Hammasi</a>
+  {% for code, label in kinds %}{% with n=counts|get:code %}{% if n %}<a class="chip {% if kind == code %}on{% endif %}" href="?kind={{ code }}">{{ label }}<span class="n">{{ n }}</span></a>{% endif %}{% endwith %}{% endfor %}
+</div>
+
+<div class="grid g-main">
+  <div class="card">
+    <div class="rec-list">
+      {% for r in items %}
+      <div class="rec {% if r.is_done %}done{% endif %}">
+        <span class="dot p{{ r.priority }}"></span>
+        <div>
+          <h3>{{ r.title }}</h3>
+          <p>{{ r.detail }}</p>
+          <div class="rec-action"><span class="tag">{{ r.get_kind_display }}</span>{% if r.action %}<span class="sec">{{ r.action }}</span>{% endif %}</div>
+        </div>
+        <div class="rec-side">
+          {% if r.impact %}<span class="impact" title="Taxminiy ta'sir">{{ r.impact|compact }} so'm</span>{% endif %}
+          <form method="post" action="{% url 'rec_done' r.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button class="btn btn-sm {% if r.is_done %}btn-ghost{% endif %}">{% if r.is_done %}Qaytarish{% else %}<i data-lucide="check"></i>Bajarildi{% endif %}</button></form>
+        </div>
+      </div>
+      {% empty %}
+      <div class="empty"><i data-lucide="check-circle-2"></i><h3>Hozircha tavsiya yo'q</h3><p>Ko'rsatkichlar me'yorda</p></div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <aside style="align-self:start; position:sticky; top:24px">
+    <div class="receipt">
+      <div class="rc-head"><div class="rc-title">BUYURTMA VARAQASI</div><div class="rc-sub">{{ current_business.name }} · yetkazish {{ current_business.lead_time_days }} kun · keyingi buyurtmagacha {{ current_business.order_cycle_days }} kun</div></div>
+      {% for x in po %}
+      <div class="rc-row">
+        <span class="rc-name">{{ x.r.product.name }}</span><span>{{ x.qty }} {{ x.r.product.unit }}</span>
+        <span class="rc-meta">oraliq {{ x.r.metrics.range.0 }}–{{ x.r.metrics.range.1 }} · qoldiq {{ x.r.metrics.stock }} · {{ x.cost|money }} so'm</span>
+      </div>
+      {% empty %}<div class="bk-empty">Hozir buyurtma kerak emas</div>{% endfor %}
+      <div class="rc-total"><span>JAMI TANNARX</span><span>{{ po_total|money }} so'm</span></div>
+      <div class="rc-foot">Miqdor = prognoz × (yetkazish + buyurtma oralig'i) + xavfsizlik zaxirasi − qoldiq</div>
+      <div class="barcode"></div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

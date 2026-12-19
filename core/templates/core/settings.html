@@ -1,0 +1,46 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Sozlamalar{% endblock %}
+{% block page %}
+<div class="page-head"><div><h1>Sozlamalar</h1><p class="sub">Do'kon ma'lumotlari, xarajatlar va tarif</p></div></div>
+<div class="grid g-main">
+  <form method="post" class="card card-pad" novalidate>{% csrf_token %}
+    <h2 class="card-title">Do'kon</h2>
+    <div class="form-grid mt-16">
+      {% include "core/_field.html" with field=form.name full=1 %}
+      {% include "core/_field.html" with field=form.business_type %}
+      {% include "core/_field.html" with field=form.region %}
+      {% include "core/_field.html" with field=form.city %}
+      {% include "core/_field.html" with field=form.phone %}
+      {% include "core/_field.html" with field=form.lead_time_days %}
+      {% include "core/_field.html" with field=form.order_cycle_days %}
+      {% include "core/_field.html" with field=form.share_benchmark full=1 %}
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" name="save_business" value="1">Saqlash</button></div>
+  </form>
+  <div class="stack">
+    {% for p in plans %}
+    <div class="card plan {% if p.code == current_business.plan %}on{% endif %}">
+      <div style="display:flex; justify-content:space-between; align-items:center"><b style="font-weight:500">{{ p.name }}</b>{% if p.code == current_business.plan %}<span class="tag green">Joriy tarif</span>{% endif %}</div>
+      <div class="price">{% if p.price %}{{ p.price|money }}<small> so'm / oy</small>{% else %}0<small> so'm</small>{% endif %}</div>
+      <ul>{% for f in p.features %}<li><i data-lucide="check"></i>{{ f }}</li>{% endfor %}</ul>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card mt-16">
+  <div class="card-head"><h2>Xarajatlar</h2><span class="meta">bu oy {{ month_exp|money }} so'm</span></div>
+  <form method="post" class="toolbar" style="border-bottom:1px solid var(--line); margin-top:12px" novalidate>{% csrf_token %}
+    {{ exp_form.date }}{{ exp_form.category }}{{ exp_form.amount }}{{ exp_form.note }}
+    <button class="btn btn-primary" name="add_expense" value="1"><i data-lucide="plus"></i>Qo'shish</button>
+    {% for f in exp_form %}{% for e in f.errors %}<span class="neg" style="font-size:12px">{{ f.label }}: {{ e }}</span>{% endfor %}{% endfor %}
+  </form>
+  <div class="table-wrap"><table class="t">
+    <thead><tr><th>Sana</th><th>Turi</th><th>Izoh</th><th class="r">Summa</th><th></th></tr></thead>
+    <tbody>{% for e in expenses %}
+      <tr><td class="mono sec">{{ e.date|date:"d.m.Y" }}</td><td>{{ e.get_category_display }}</td><td class="sec">{{ e.note|default:"—" }}</td><td class="r mono">{{ e.amount|money }}</td>
+        <td><form method="post" action="{% url 'expense_delete' e.pk %}">{% csrf_token %}<button class="btn btn-sm btn-ghost btn-danger" aria-label="O'chirish"><i data-lucide="trash-2"></i></button></form></td></tr>
+    {% empty %}<tr><td colspan="5" class="muted">Xarajat kiritilmagan. Ijara, ish haqi va boshqalarni kiritsangiz dashboardda sof foyda ko'rinadi</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endblock %}

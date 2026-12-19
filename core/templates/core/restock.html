@@ -1,0 +1,9 @@
+{% extends "core/app.html" %}
+{% block title %}Kirim{% endblock %}
+{% block page %}
+<div class="page-head"><div><h1>Kirim: {{ p.name }}</h1><p class="sub">Hozirgi qoldiq <span class="mono">{{ p.stock_quantity }}</span> {{ p.unit }}</p></div></div>
+<form method="post" class="card card-pad" style="max-width:520px" novalidate>{% csrf_token %}
+  <div class="stack">{% for field in form %}{% include "core/_field.html" %}{% endfor %}</div>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">Kirim qilish</button><a class="btn btn-ghost" href="{% url 'products' %}">Bekor qilish</a></div>
+</form>
+{% endblock %}

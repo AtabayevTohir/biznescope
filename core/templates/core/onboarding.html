@@ -1,0 +1,12 @@
+{% extends "core/app.html" %}
+{% block title %}Boshlash{% endblock %}
+{% block page %}
+<div class="page-head"><div><h1>Ma'lumotni qanday kiritasiz?</h1><p class="sub">Uchala yo'l ham bir xil tahlil va prognozga olib keladi. Keyin boshqasiga o'tishingiz mumkin</p></div></div>
+<div class="onb-steps">
+  <div class="card onb-step"><i data-lucide="scan-barcode"></i><h3>Barkod skaner</h3><p>Telefon kamerasi yoki USB skaner bilan har bir sotuvni bir soniyada yozing. Qoldiq avtomatik kamayadi</p><a class="btn btn-primary" href="{% url 'product_create' %}">Avval mahsulot qo'shish</a></div>
+  <div class="card onb-step"><i data-lucide="file-up"></i><h3>Excel yoki daftardan</h3><p>Eski savdolarni CSV qilib yuklang — prognoz darhol ishlay boshlaydi. Kaggle datasetlari ham qabul qilinadi</p><a class="btn" href="{% url 'import' %}">CSV yuklash</a></div>
+  <div class="card onb-step"><i data-lucide="pencil-line"></i><h3>Qo'lda</h3><p>Kunlik savdoni qo'lda kiriting. Kam mahsulotli do'kon uchun eng tez boshlash yo'li</p><a class="btn" href="{% url 'sale_create' %}">Savdo qo'shish</a></div>
+</div>
+<p class="muted mt-24" style="font-size:13px">Prognoz uchun kamida 14 kunlik savdo kerak; 2 oydan keyin aniqlik sezilarli oshadi, 14 oydan keyin mavsumiylik ham hisobga olinadi.</p>
+{% if has_products %}<a class="btn btn-ghost mt-16" href="{% url 'dashboard' %}">Dashboardga o'tish</a>{% endif %}
+{% endblock %}

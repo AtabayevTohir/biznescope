@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% block title %}Kirish{% endblock %}
+{% block body %}
+<div class="auth">
+  <div class="auth-form">
+    <a class="brand" style="padding:0" href="{% url 'landing' %}"><span class="brand-mark">B</span><span class="brand-name">BIZNESCOPE</span></a>
+    <h1>Kirish</h1>
+    <p class="sub">Do'koningiz ko'rsatkichlari va bugungi tavsiyalar</p>
+    <form method="post" novalidate>{% csrf_token %}
+      {% for e in form.non_field_errors %}<div class="notice warn" style="margin-bottom:16px"><i data-lucide="alert-triangle"></i>{{ e }}</div>{% endfor %}
+      <div class="stack">
+        <div class="field"><label for="id_username">Login</label><input class="input" id="id_username" name="username" autocomplete="username" value="{{ form.username.value|default:'' }}" autofocus></div>
+        <div class="field"><label for="id_password">Parol</label><input class="input" id="id_password" type="password" name="password" autocomplete="current-password"></div>
+      </div>
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="form-actions"><button class="btn btn-primary btn-lg" style="flex:1" type="submit">Kirish</button></div>
+    </form>
+    <p class="sec mt-16" style="font-size:13px">Hisobingiz yo'qmi? <a href="{% url 'register' %}" style="text-decoration:underline">Ro'yxatdan o'tish</a></p>
+    {% if demo_mode %}<div class="demo-creds">Demo: <code>stylehouse</code> (kiyim) yoki <code>oilamarket</code> (mini-market), parol <code>Demo2026!</code></div>{% endif %}
+  </div>
+  <div class="auth-side">{% include "core/_receipt_preview.html" %}</div>
+</div>
+{% endblock %}

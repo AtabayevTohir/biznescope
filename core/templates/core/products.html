@@ -1,0 +1,61 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Mahsulotlar{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Mahsulotlar</h1><p class="sub">{{ rows|length }} ta mahsulot · ombordagi mol <span class="mono">{{ totals.value|money }}</span> so'm</p></div>
+  <div class="head-actions">
+    <a class="btn" href="{% url 'import' %}"><i data-lucide="file-up"></i>CSV import</a>
+    <a class="btn btn-primary" href="{% url 'product_create' %}"><i data-lucide="plus"></i>Mahsulot qo'shish</a>
+  </div>
+</div>
+<div class="card">
+  <form class="toolbar" method="get">
+    <label class="input-icon"><i data-lucide="search"></i><input class="input" name="q" value="{{ q }}" placeholder="Nomi, SKU yoki barkod"></label>
+    <select class="input select" name="category" onchange="this.form.submit()">
+      <option value="">Barcha kategoriyalar</option>
+      {% for c in categories %}<option value="{{ c }}" {% if c == category %}selected{% endif %}>{{ c }}</option>{% endfor %}
+    </select>
+    <select class="input select" name="stock" onchange="this.form.submit()">
+      <option value="">Barcha qoldiqlar</option>
+      <option value="low" {% if stock == 'low' %}selected{% endif %}>Tugab borayotgan</option>
+    </select>
+    <button class="btn" type="submit">Qidirish</button>
+    {% if q or category or stock %}<a class="btn btn-ghost" href="{% url 'products' %}">Tozalash</a>{% endif %}
+  </form>
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr>
+        <th>Mahsulot</th><th>Kategoriya</th>{% if current_business.has_size_color %}<th>O'lcham / rang</th>{% endif %}
+        <th class="r">Narx</th><th class="r">Tannarx</th><th class="r">Marja</th><th class="r">30 kunda</th><th class="r">Qoldiq</th><th>Zaxira</th><th></th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}{% with p=r.p m=r.m %}
+        <tr>
+          <td class="name-cell"><b>{{ p.name }}</b><span>{{ p.sku }}{% if p.barcode %} · {{ p.barcode }}{% endif %}</span></td>
+          <td class="sec">{{ p.category }}</td>
+          {% if current_business.has_size_color %}<td class="sec">{{ p.size|default:"—" }} · {{ p.color|default:"—" }}</td>{% endif %}
+          <td class="r mono">{{ p.selling_price|money }}</td>
+          <td class="r mono sec">{{ p.purchase_cost|money }}</td>
+          <td class="r mono {% if p.margin_pct < 15 %}neg{% endif %}">{{ p.margin_pct|num0 }}%</td>
+          <td class="r mono">{{ m.qty_30|default:0 }}</td>
+          <td class="r mono {% if p.stock_quantity <= p.min_stock %}neg{% endif %}">{{ p.stock_quantity }} <span class="muted">{{ p.unit }}</span></td>
+          <td>{% runway m.days_left current_business.lead_time_days %}</td>
+          <td><div class="t-actions">
+            <a class="btn btn-sm" href="{% url 'product_restock' p.pk %}" title="Kirim"><i data-lucide="package-plus"></i><span class="hide-sm">Kirim</span></a>
+            <a class="btn btn-sm btn-ghost" href="{% url 'product_edit' p.pk %}" aria-label="Tahrirlash"><i data-lucide="pencil"></i></a>
+            <form method="post" action="{% url 'product_delete' p.pk %}" onsubmit="return confirm('{{ p.name|escapejs }} o\'chirilsinmi? Savdo tarixi bo\'lsa arxivlanadi.')">{% csrf_token %}
+              <button class="btn btn-sm btn-ghost btn-danger" aria-label="O'chirish"><i data-lucide="trash-2"></i></button></form>
+          </div></td>
+        </tr>
+      {% endwith %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="table-foot"><span>Jami qoldiq <span class="mono">{{ totals.units|num0 }}</span> birlik</span><span>Zaxira = joriy qoldiq ÷ so'nggi 30 kunlik o'rtacha sotuv</span></div>
+  {% else %}
+  <div class="empty"><i data-lucide="package"></i><h3>Mahsulot topilmadi</h3><p>Yangi mahsulot qo'shing yoki CSV fayldan import qiling</p>
+    <div class="head-actions"><a class="btn btn-primary" href="{% url 'product_create' %}">Mahsulot qo'shish</a><a class="btn" href="{% url 'import' %}">CSV import</a></div></div>
+  {% endif %}
+</div>
+{% endblock %}

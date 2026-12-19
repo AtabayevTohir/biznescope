@@ -1,0 +1,8 @@
+# Works on macOS system Python 3.9+ (Django 4.2 LTS) and on Vercel (Python 3.12, newest Django).
+Django>=4.2
+djangorestframework>=3.14
+pandas>=1.5
+numpy>=1.23
+whitenoise>=6.5
+dj-database-url>=2.1
+psycopg[binary]>=3.1

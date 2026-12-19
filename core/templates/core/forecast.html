@@ -1,0 +1,99 @@
+{% extends "core/app.html" %}{% load biz static %}
+{% block title %}Prognoz{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Keyingi 30 kun</h1><p class="sub">Talab prognozi saqlangan savdolar asosida. Har mahsulot uchun eng aniq usul tanlanadi</p></div>
+  <form method="post" class="head-actions">{% csrf_token %}<button class="btn" type="submit"><i data-lucide="refresh-cw"></i>Qayta hisoblash</button><a class="btn btn-primary" href="{% url 'recommendations' %}">Buyurtma tavsiyalari</a></form>
+</div>
+
+<section class="grid g-stats">
+  <div class="card stat key">
+    <div class="stat-label">Kutilayotgan tushum</div>
+    <div class="stat-value">{{ o.revenue|compact }}<small>so'm</small></div>
+    <div class="stat-foot">80% ehtimol bilan <span class="mono">{{ o.revenue_low|compact }} – {{ o.revenue_high|compact }}</span></div>
+  </div>
+  <div class="card stat">
+    <div class="stat-label">Kutilayotgan yalpi foyda</div>
+    <div class="stat-value">{{ o.profit|compact }}<small>so'm</small></div>
+    <div class="stat-foot">joriy narx va tannarx bo'yicha</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-label">O'rtacha xato (wMAPE)</div>
+    <div class="stat-value">{{ o.wmape|wmape_label }}</div>
+    <div class="stat-foot">oxirgi 28 kunda tekshirildi, haftalik jami bo'yicha</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-label">Mahsulotlar</div>
+    <div class="stat-value">{{ o.rows|length }}</div>
+    <div class="stat-foot">tushum tarixiga ega faol mahsulotlar</div>
+  </div>
+</section>
+
+<div class="card mt-16">
+  <div class="card-head">
+    <h2 id="chart-title">Kunlik tushum: haqiqiy va prognoz</h2>
+    <div class="legend"><span><i style="background:#14213d"></i>Haqiqiy</span><span><i style="background:#157347"></i>Prognoz</span><span><i class="band" style="background:rgba(21,115,71,0.18)"></i>80% oraliq</span><button class="btn btn-sm btn-ghost hide" id="back"><i data-lucide="arrow-left"></i>Umumiy</button></div>
+  </div>
+  <div class="card-body"><div class="chart-box tall"><canvas id="fc"></canvas></div>
+    <div id="method-box" class="hide mt-16">
+      <div class="grid g-2">
+        <dl class="kv" id="detail-kv"></dl>
+        <div><p class="sec" style="font-size:13px; margin-bottom:8px">Usullar oxirgi 28 kunda solishtirildi (kichik MAE — yaxshiroq)</p><table class="t" id="methods"></table></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mt-16">
+  <div class="card-head"><h2>Mahsulotlar bo'yicha</h2><span class="meta">qatorni bosing — grafikda ko'rinadi</span></div>
+  <div class="table-wrap mt-8"><table class="t">
+    <thead><tr><th>Mahsulot</th><th class="r">Prognoz, 30 kun</th><th class="r">Oraliq (80%)</th><th class="r">Tushum</th><th>Usul</th><th>Ishonch</th><th class="r">Trend</th><th class="r">Qoldiq</th><th>Zaxira</th></tr></thead>
+    <tbody>
+    {% for r in o.rows %}{% with f=r.f p=r.f.product %}
+      <tr class="clickable" data-id="{{ p.pk }}" data-name="{{ p.name }}">
+        <td><b style="font-weight:500">{{ p.name }}</b></td>
+        <td class="r mono">{{ f.qty|num0 }} <span class="muted">{{ p.unit }}</span></td>
+        <td class="r mono sec">{{ f.qty_low|num0 }}–{{ f.qty_high|num0 }}</td>
+        <td class="r mono">{{ r.revenue|compact }}</td>
+        <td class="sec" style="font-size:12px">{{ labels|get:f.method }}</td>
+        <td>{% if f.confidence == 'high' %}<span class="tag green">Yuqori</span>{% elif f.confidence == 'medium' %}<span class="tag">O'rta</span>{% elif f.confidence == 'low' %}<span class="tag amber">Past</span>{% else %}<span class="tag red">Ma'lumot kam</span>{% endif %}</td>
+        <td class="r mono">{{ f.trend_pct|change }}</td>
+        <td class="r mono">{{ r.stock }}</td>
+        <td>{% with m=pm|get:p.pk %}{% runway m.days_left current_business.lead_time_days %}{% endwith %}</td>
+      </tr>
+    {% endwith %}{% empty %}
+      <tr><td colspan="9"><div class="empty"><i data-lucide="trending-up"></i><h3>Prognoz uchun savdo tarixi yo'q</h3><p>Kamida 14 kunlik savdoni kiriting yoki CSV import qiling</p></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="notice mt-16"><i data-lucide="info"></i><div><b>Prognoz kafolat emas.</b> U o'tgan savdolardagi trend, hafta kunlari va mavsumga tayanadi. Yangi raqobatchi, narx o'zgarishi yoki kutilmagan voqealarni bilmaydi. Tovar tugagan kunlar o'qitishdan chiqariladi, salbiy qiymatlar nolga tenglanadi. Ishonch past bo'lsa, oraliqning yuqori chegarasiga qarab buyurtma bering.</div></div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'core/vendor/chart.umd.js' %}"></script>
+<script src="{% static 'core/charts.js' %}"></script>
+<script>
+(function(){
+  const overall={{ o.chart|json_safe }};
+  let chart=BizCharts.forecast(document.getElementById('fc'), overall);
+  const title=document.getElementById('chart-title'), back=document.getElementById('back'), box=document.getElementById('method-box');
+  const conf={high:'Yuqori',medium:"O'rta",low:'Past',none:"Ma'lumot kam"};
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function reset(){ chart.destroy(); chart=BizCharts.forecast(document.getElementById('fc'), overall); title.textContent='Kunlik tushum: haqiqiy va prognoz'; back.classList.add('hide'); box.classList.add('hide'); document.querySelectorAll('tr.sel').forEach(r=>r.classList.remove('sel')); }
+  back.onclick=reset;
+  document.querySelectorAll('tr.clickable').forEach(tr=>tr.addEventListener('click', async()=>{
+    document.querySelectorAll('tr.sel').forEach(r=>r.classList.remove('sel')); tr.classList.add('sel');
+    const r=await fetch('/api/forecast/product/'+tr.dataset.id+'/'); const j=await r.json();
+    chart.destroy(); chart=BizCharts.forecast(document.getElementById('fc'), j.chart, 'qty');
+    title.textContent=j.product.name+': kunlik talab, '+j.product.unit; back.classList.remove('hide'); box.classList.remove('hide');
+    const pct=v=>v==null?'—':'±'+Math.round(v*100)+'%';
+    document.getElementById('detail-kv').innerHTML=`<dt>Tanlangan usul</dt><dd>${esc(j.method_label)}</dd><dt>30 kunlik prognoz</dt><dd>${esc(j.qty)} ${esc(j.product.unit)}</dd><dt>80% oraliq</dt><dd>${j.low} – ${j.high}</dd><dt>MAE (kunlik)</dt><dd>${j.mae==null?'—':j.mae.toFixed(2)}</dd><dt>wMAPE (haftalik)</dt><dd>${pct(j.wmape)}</dd><dt>Ishonch</dt><dd>${conf[j.confidence]}</dd><dt>Tarix</dt><dd>${j.history_days} kun</dd>${j.note?`<dt>Izoh</dt><dd style="font-family:var(--sans); text-align:right">${esc(j.note)}</dd>`:''}`;
+    const rows=Object.entries(j.compared).sort((a,b)=>a[1].mae-b[1].mae);
+    document.getElementById('methods').innerHTML='<thead><tr><th>Usul</th><th class="r">MAE</th><th class="r">wMAPE</th></tr></thead><tbody>'+
+      (rows.length?rows.map(([k,v])=>`<tr class="${k===j.method?'sel':''}"><td>${esc(j.labels[k])}</td><td class="r mono">${v.mae.toFixed(2)}</td><td class="r mono">${pct(v.wmape)}</td></tr>`).join(''):'<tr><td class="muted" colspan="3">Solishtirish uchun tarix yetarli emas</td></tr>')+'</tbody>';
+    window.scrollTo({top:0,behavior:'smooth'});
+  }));
+})();
+</script>
+{% endblock %}
