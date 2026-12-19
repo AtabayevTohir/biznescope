@@ -47,3 +47,40 @@ def setup(request):
             log.exception("Setup action %s failed", action)
             result = f"FAILED: {cmd}: {type(e).__name__}: {e}\n\n{out.getvalue()}"
     return render(request, "core/ops_setup.html", {"result": result})
+
+
+STEPS = {
+    "migrate": ("migrate", ["--noinput"]),
+    "style": ("seed_demo", ["--part", "style"]),
+    "market": ("seed_demo", ["--part", "market"]),
+    "extras": ("seed_demo", ["--part", "extras"]),
+}
+
+
+@never_cache
+def bootstrap(request, step):
+    """First-deploy bootstrap without a typed secret.
+
+    Works only while ALLOW_BOOTSTRAP=1 is set AND no real (non-demo) users exist, so it can never touch
+    a database that real shops already use. Remove ALLOW_BOOTSTRAP after setup; the URL then returns 404.
+    """
+    if os.environ.get("ALLOW_BOOTSTRAP") != "1" or step not in STEPS:
+        raise Http404()
+    if step != "migrate":
+        from django.conf import settings
+        from django.contrib.auth.models import User
+        try:
+            if User.objects.exclude(username__in=settings.DEMO_USERNAMES).exists():
+                raise Http404()
+        except Exception as e:
+            if isinstance(e, Http404):
+                raise
+            return HttpResponse("Run migrate first", status=409, content_type="text/plain")
+    cmd, args = STEPS[step]
+    out = io.StringIO()
+    try:
+        call_command(cmd, *args, stdout=out, stderr=out)
+    except Exception as e:
+        log.exception("Bootstrap step %s failed", step)
+        return HttpResponse(f"FAILED {step}: {type(e).__name__}", status=500, content_type="text/plain")
+    return HttpResponse(f"OK {step}\n" + out.getvalue()[-1500:], content_type="text/plain")

@@ -104,27 +104,46 @@ WEEKDAY_GROCERY = [0.95, 0.95, 0.97, 1.00, 1.05, 1.08, 1.00]
 class Command(BaseCommand):
     help = "Create demo users STYLE HOUSE (clothing) and Oila Market (mini-market) with 16 months of sales"
 
+    def add_arguments(self, parser):
+        parser.add_argument("--part", choices=["all", "style", "market", "extras"], default="all",
+                            help="Seed in steps (useful on serverless): style, market, then extras")
+
     def handle(self, *args, **opts):
-        rng = np.random.default_rng(2026)
+        part = opts.get("part", "all")
+        rng = np.random.default_rng(2026 if part != "market" else 2027)
         random.seed(2026)
-        with transaction.atomic():
-            User.objects.filter(username__in=["stylehouse", "oilamarket"]).delete()
-            PartnerProfile.objects.filter(is_demo=True).delete()
-            Benchmark.objects.filter(is_synthetic=True).delete()
-            style = self.make_business("stylehouse", "STYLE HOUSE", "clothing", "Urganch", "+998 91 000 11 22",
-                                       "Toxirjon", "Atabayev")
-            market = self.make_business("oilamarket", "Oila Market", "grocery", "Urganch", "+998 93 000 33 44",
-                                        "Dilnoza", "Yusupova")
-        self.stdout.write("Generating STYLE HOUSE sales ...")
-        self.generate(style, CLOTHING, WEEKDAY_CLOTHING, rng, clothing=True)
-        self.stdout.write("Generating Oila Market sales ...")
-        self.generate(market, GROCERY, WEEKDAY_GROCERY, rng, clothing=False)
-        self.expenses(style, [("rent", 6_000_000), ("salary", 9_000_000), ("utilities", 900_000), ("tax", 2_400_000)])
-        self.expenses(market, [("rent", 3_000_000), ("salary", 4_500_000), ("utilities", 1_100_000), ("tax", 900_000)])
-        self.benchmarks(rng)
-        self.partners(style, market)
+        if part in ("all", "style"):
+            with transaction.atomic():
+                User.objects.filter(username="stylehouse").delete()
+                style = self.make_business("stylehouse", "STYLE HOUSE", "clothing", "Urganch", "+998 91 000 11 22",
+                                           "Toxirjon", "Atabayev")
+            self.stdout.write("Generating STYLE HOUSE sales ...")
+            self.generate(style, CLOTHING, WEEKDAY_CLOTHING, rng, clothing=True)
+            self.expenses(style, [("rent", 6_000_000), ("salary", 9_000_000), ("utilities", 900_000),
+                                  ("tax", 2_400_000)])
+        if part in ("all", "market"):
+            with transaction.atomic():
+                User.objects.filter(username="oilamarket").delete()
+                market = self.make_business("oilamarket", "Oila Market", "grocery", "Urganch", "+998 93 000 33 44",
+                                            "Dilnoza", "Yusupova")
+            self.stdout.write("Generating Oila Market sales ...")
+            self.generate(market, GROCERY, WEEKDAY_GROCERY, rng, clothing=False)
+            self.expenses(market, [("rent", 3_000_000), ("salary", 4_500_000), ("utilities", 1_100_000),
+                                   ("tax", 900_000)])
+        if part in ("all", "extras"):
+            style = Business.objects.filter(owner__username="stylehouse").first()
+            market = Business.objects.filter(owner__username="oilamarket").first()
+            if not (style and market):
+                self.stdout.write(self.style.ERROR("Seed style and market first"))
+                return
+            with transaction.atomic():
+                PartnerProfile.objects.filter(is_demo=True).delete()
+                PartnerProfile.objects.filter(business__in=[style, market]).delete()
+                Benchmark.objects.filter(is_synthetic=True).delete()
+                self.benchmarks(rng)
+                self.partners(style, market)
         self.stdout.write(self.style.SUCCESS(
-            f"Done. Log in as stylehouse / {DEMO_PASSWORD}  or  oilamarket / {DEMO_PASSWORD}"))
+            f"Done ({part}). Log in as stylehouse / {DEMO_PASSWORD}  or  oilamarket / {DEMO_PASSWORD}"))
 
     # ------------------------------------------------------------------
     def make_business(self, username, name, btype, city, phone, first, last):
@@ -208,9 +227,9 @@ class Command(BaseCommand):
 
         for s in sales:
             s.compute_totals()
-        Sale.objects.bulk_create(sales, batch_size=5000)
-        StockoutDay.objects.bulk_create(stockouts, batch_size=5000, ignore_conflicts=True)
-        InventoryMovement.objects.bulk_create(moves, batch_size=5000)
+        Sale.objects.bulk_create(sales, batch_size=2000)
+        StockoutDay.objects.bulk_create(stockouts, batch_size=2000, ignore_conflicts=True)
+        InventoryMovement.objects.bulk_create(moves, batch_size=2000)
         for p, *_ in products:
             p.stock_quantity = state[p.id]["stock"]
             p.save(update_fields=["stock_quantity"])

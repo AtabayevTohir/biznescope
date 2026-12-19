@@ -51,4 +51,5 @@ urlpatterns = [
     path("api/orders/", api.create_order, name="api_order"),
     path(settings.ADMIN_PATH, admin.site.urls),
     path("ops/setup/", ops.setup, name="ops_setup"),
+    path("ops/bootstrap/<str:step>/", ops.bootstrap, name="ops_bootstrap"),
 ]

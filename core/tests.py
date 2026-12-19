@@ -324,3 +324,17 @@ class SecurityTests(TestCase):
         r = self.client.get("/")
         self.assertIn("default-src 'self'", r["Content-Security-Policy"])
         self.assertEqual(r["X-Frame-Options"], "DENY")
+
+
+class BootstrapTests(TestCase):
+    def test_bootstrap_off_by_default(self):
+        self.assertEqual(self.client.get("/ops/bootstrap/migrate/").status_code, 404)
+
+    def test_bootstrap_refuses_when_real_users_exist(self):
+        import os
+        make_shop("realshop")
+        os.environ["ALLOW_BOOTSTRAP"] = "1"
+        try:
+            self.assertEqual(self.client.get("/ops/bootstrap/style/").status_code, 404)
+        finally:
+            del os.environ["ALLOW_BOOTSTRAP"]
