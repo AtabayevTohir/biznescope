@@ -4,11 +4,11 @@
 <div class="page-head">
   <div>
     <h1>{{ current_business.name }}</h1>
-    <p class="sub">{{ d.start|uzdate }} — {{ d.end|uzdate }}</p>
+    <p class="sub" data-swap="range">{{ d.start|uzdate }} — {{ d.end|uzdate }}</p>
   </div>
   <div class="head-actions">
-    <div class="seg" role="tablist">
-      {% for code, label, days in periods %}<a href="?period={{ code }}" class="{% if code == period %}on{% endif %}">{{ label }}</a>{% endfor %}
+    <div class="seg" role="tablist" aria-label="Davr" data-glass id="period-seg">
+      {% for code, label, days in periods %}<a role="tab" href="?period={{ code }}" class="{% if code == period %}on{% endif %}">{{ label }}</a>{% endfor %}
     </div>
     <a class="btn" href="{% url 'pos' %}"><i data-lucide="scan-barcode"></i>Kassa</a>
     <a class="btn btn-primary" href="{% url 'sale_create' %}"><i data-lucide="plus"></i>Savdo qo'shish</a>
@@ -34,10 +34,10 @@
   <a class="chip" href="{% url 'assistant' %}?q={{ "Omborda qancha so'mlik tovar bor?"|urlencode }}">Omborda qancha tovar bor?</a>
 </div>
 
-<section class="grid g-stats">
+<section class="grid g-stats" data-swap="kpis">
   <div class="card stat kpi">
     <div class="stat-label">Tushum · {{ d.period_label }}</div>
-    <div class="stat-value"><span data-count="{{ d.revenue|css }}" data-fmt="compact">{{ d.revenue|compact }}</span><small>so'm</small></div>
+    <div class="stat-value"><span data-count="{{ d.revenue|css }}" data-key="revenue" data-fmt="compact">{{ d.revenue|compact }}</span><small>so'm</small></div>
     <div class="kpi-sub">{{ d.units|num0 }} dona sotildi</div>
     <div class="kpi-foot">
       {% if d.growth is not None %}<span class="pill {% if d.growth >= 0 %}up{% else %}down{% endif %}"><i data-lucide="{% if d.growth >= 0 %}trending-up{% else %}trending-down{% endif %}"></i>{{ d.growth|num1 }}%</span>{% endif %}
@@ -46,7 +46,7 @@
   </div>
   <div class="card stat kpi">
     <div class="stat-label">Yalpi foyda</div>
-    <div class="stat-value"><span data-count="{{ d.gross_profit|css }}" data-fmt="compact">{{ d.gross_profit|compact }}</span><small>so'm</small></div>
+    <div class="stat-value"><span data-count="{{ d.gross_profit|css }}" data-key="profit" data-fmt="compact">{{ d.gross_profit|compact }}</span><small>so'm</small></div>
     <div class="kpi-sub">marja {{ d.gross_margin|num1 }}%{% if d.net_profit is not None %} · sof foyda {{ d.net_profit|compact }}{% endif %}</div>
     <div class="kpi-foot">
       {% if d.profit_growth is not None %}<span class="pill {% if d.profit_growth >= 0 %}up{% else %}down{% endif %}"><i data-lucide="{% if d.profit_growth >= 0 %}trending-up{% else %}trending-down{% endif %}"></i>{{ d.profit_growth|num1 }}%</span>{% endif %}
@@ -55,7 +55,7 @@
   </div>
   <div class="card stat kpi key">
     <div class="stat-label">Keyingi 30 kun prognozi</div>
-    <div class="stat-value"><span data-count="{{ outlook.revenue|css }}" data-fmt="compact">{{ outlook.revenue|compact }}</span><small>so'm</small></div>
+    <div class="stat-value"><span data-count="{{ outlook.revenue|css }}" data-key="forecast" data-fmt="compact">{{ outlook.revenue|compact }}</span><small>so'm</small></div>
     <div class="kpi-sub">oraliq {{ outlook.revenue_low|compact }} – {{ outlook.revenue_high|compact }}</div>
     <div class="kpi-foot">
       {% if conf is not None %}<span class="pill">ishonch {{ conf }}%</span>{% endif %}
@@ -64,7 +64,7 @@
   </div>
   <div class="card stat kpi">
     <div class="stat-label">Buyurtmalar</div>
-    <div class="stat-value"><span data-count="{{ d.orders|css }}" data-fmt="int">{{ d.orders|num0 }}</span></div>
+    <div class="stat-value"><span data-count="{{ d.orders|css }}" data-key="orders" data-fmt="int">{{ d.orders|num0 }}</span></div>
     <div class="kpi-sub">o'rtacha chek {{ d.aov|compact }} so'm</div>
     <div class="kpi-foot">
       {% if d.orders_growth is not None %}<span class="pill {% if d.orders_growth >= 0 %}up{% else %}down{% endif %}"><i data-lucide="{% if d.orders_growth >= 0 %}trending-up{% else %}trending-down{% endif %}"></i>{{ d.orders_growth|num1 }}%</span>{% endif %}
@@ -114,7 +114,7 @@
   </div>
 </section>
 
-<div class="insight mt-16">
+<div class="insight mt-16" data-swap="insight">
   <span class="ask-mark">B</span>
   <p>
     Keyingi 30 kunda <b>{{ insight.forecast|compact }} so'm</b> tushum kutilmoqda{% if insight.conf is not None %} (ishonch {{ insight.conf }}%){% endif %}{% if insight.trend is not None %}, bu {% if insight.trend >= 0 %}hozirgidan {{ insight.trend|num1 }}% ko'p{% else %}hozirgidan {{ insight.trend|floatformat:1|cut:"-" }}% kam{% endif %}{% endif %}.
@@ -126,7 +126,7 @@
   </div>
 </div>
 
-<section class="grid g-3 mt-16">
+<section class="grid g-3 mt-16" data-swap="bottom">
   <div class="card">
     <div class="card-head"><h2>Eng ko'p tushum</h2><span class="meta">{{ d.period_label }}</span></div>
     <div class="card-body">
@@ -180,7 +180,39 @@
 <script src="{% static 'core/vendor/chart.umd.js' %}"></script>
 <script src="{% static 'core/charts.js' %}"></script>
 <script src="{% static 'core/motion.js' %}"></script>
+<script src="{% static 'core/glass-seg.js' %}"></script>
 <script>
+  // Period change without a reload: fetch the same page for the new period and swap only the parts that depend on it.
+  (function () {
+    const seg = document.getElementById('period-seg');
+    const page = document.querySelector('.page');
+    let pending = null;
+    seg.addEventListener('seg:change', async (e) => {
+      e.preventDefault();
+      const url = e.detail.href;
+      const ticket = pending = {};
+      page.classList.add('is-swapping');
+      try {
+        const r = await fetch(url, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' });
+        if (!r.ok || r.redirected) throw new Error(r.status);
+        const html = await r.text();
+        if (ticket !== pending) return;  // a newer click won
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const before = BizMotion.snapshot(document);
+        document.querySelectorAll('[data-swap]').forEach((el) => {
+          const fresh = doc.querySelector('[data-swap="' + el.dataset.swap + '"]');
+          if (fresh) el.replaceWith(fresh);
+        });
+        history.replaceState(null, '', url);
+        window.lucide && lucide.createIcons();
+        BizMotion.run(document, before);
+      } catch (err) {
+        location.href = url;  // fall back to a normal page load
+      } finally {
+        if (ticket === pending) page.classList.remove('is-swapping');
+      }
+    });
+  })();
   BizCharts.forecast(document.getElementById('outlook'), BizCharts.smooth({{ outlook.chart|json_safe }}, 7), null, { draw: true });
 </script>
 {% endblock %}
