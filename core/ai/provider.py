@@ -15,6 +15,7 @@ import base64
 import json
 import logging
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -23,7 +24,13 @@ TIMEOUT = 45
 
 
 class AIError(Exception):
-    pass
+    def __init__(self, msg, status=None):
+        super().__init__(msg)
+        self.status = status
+
+
+# Google answers these when a model is overloaded or out of free quota; another model usually works.
+RETRYABLE = {429, 500, 502, 503, 504}
 
 
 class AINotConfigured(AIError):
@@ -41,8 +48,10 @@ def _post(url, body, headers):
         detail = e.read().decode(errors="replace")[:500]
         log.warning("AI HTTP %s: %s", e.code, detail)
         if e.code == 429:
-            raise AIError("AI xizmati band (so'rovlar limiti). Bir daqiqadan keyin urinib ko'ring")
-        raise AIError(f"AI xizmati xato qaytardi ({e.code})")
+            raise AIError("AI xizmati band (so'rovlar limiti). Bir daqiqadan keyin urinib ko'ring", 429)
+        if e.code in (500, 502, 503, 504):
+            raise AIError("AI xizmati hozir band. Birozdan keyin qayta urinib ko'ring", e.code)
+        raise AIError(f"AI xizmati xato qaytardi ({e.code})", e.code)
     except (urllib.error.URLError, TimeoutError) as e:
         log.warning("AI network error: %s", e)
         raise AIError("AI xizmatiga ulanib bo'lmadi")
@@ -53,12 +62,39 @@ class GeminiProvider:
 
     def __init__(self):
         self.key = os.environ.get("GEMINI_API_KEY", "").strip()
-        self.model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest").strip()
+        primary = os.environ.get("GEMINI_MODEL", "gemini-flash-latest").strip()
+        fallbacks = os.environ.get("GEMINI_FALLBACK_MODELS", "gemini-flash-lite-latest,gemini-2.5-flash")
+        self.models = list(dict.fromkeys([primary] + [m.strip() for m in fallbacks.split(",") if m.strip()]))
+        self.model = self.models[0]
+        self._locked = False  # once a model has answered in this request, stay on it (thought signatures)
         if not self.key:
             raise AINotConfigured("GEMINI_API_KEY sozlanmagan")
 
-    def _url(self):
-        return f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+    def _url(self, model=None):
+        return f"https://generativelanguage.googleapis.com/v1beta/models/{model or self.model}:generateContent"
+
+    def _call(self, body):
+        """Retry overloaded calls, then fall back to the next model (only before any model has answered)."""
+        candidates = [self.model] if self._locked else self.models[self.models.index(self.model):]
+        last = None
+        for model in candidates:
+            for attempt in range(2):
+                try:
+                    data = _post(self._url(model), body, {"x-goog-api-key": self.key})
+                    if model != self.model:
+                        log.warning("AI fallback: %s -> %s", self.model, model)
+                    self.model, self._locked = model, True
+                    return data
+                except AIError as e:
+                    last = e
+                    if e.status == 404 and len(candidates) > 1:
+                        break  # model name retired: try the next one
+                    if e.status not in RETRYABLE:
+                        raise
+                    if e.status == 429:
+                        break  # quota is per model: go straight to the next one
+                    time.sleep(1.5 * (attempt + 1))
+        raise last
 
     def _contents(self, messages):
         out = []
@@ -87,7 +123,7 @@ class GeminiProvider:
         if tools:
             body["tools"] = [{"functionDeclarations": [
                 {"name": t["name"], "description": t["description"], "parameters": t["parameters"]} for t in tools]}]
-        data = _post(self._url(), body, {"x-goog-api-key": self.key})
+        data = self._call(body)
         cands = data.get("candidates") or []
         if not cands:
             raise AIError("AI javob bermadi")
@@ -112,7 +148,7 @@ class GeminiProvider:
             "generationConfig": {"responseMimeType": "application/json", "responseSchema": schema,
                                  "maxOutputTokens": 4000},
         }
-        data = _post(self._url(), body, {"x-goog-api-key": self.key})
+        data = self._call(body)
         try:
             parts = data["candidates"][0]["content"]["parts"]
             txt = "".join(p.get("text", "") for p in parts if not p.get("thought"))

@@ -519,3 +519,46 @@ class PurchaseOrderTests(TestCase):
         self.assertEqual(po.status, "approved")
         self.assertEqual(self.client.get(reverse("po_list")).status_code, 200)
         self.assertEqual(self.client.get(reverse("notebook")).status_code, 200)
+
+
+class GeminiFallbackTests(TestCase):
+    def _provider(self):
+        import os
+        from unittest import mock
+        from core.ai import provider as p
+        env = {"GEMINI_API_KEY": "test", "GEMINI_MODEL": "m1", "GEMINI_FALLBACK_MODELS": "m2,m3"}
+        with mock.patch.dict(os.environ, env):
+            return p, p.GeminiProvider()
+
+    def test_overloaded_model_falls_back_and_sticks(self):
+        from unittest import mock
+        p, prov = self._provider()
+        calls = []
+        ok = {"candidates": [{"content": {"role": "model", "parts": [{"text": "salom"}]}}]}
+
+        def fake_post(url, body, headers):
+            calls.append(url.split("/models/")[1].split(":")[0])
+            if "m1" in url:
+                raise p.AIError("busy", 503)
+            return ok
+
+        with mock.patch.object(p, "_post", fake_post), mock.patch.object(p.time, "sleep"):
+            out = prov.chat("sys", [{"role": "user", "text": "hi"}], [])
+            self.assertEqual(out["text"], "salom")
+            self.assertEqual(calls, ["m1", "m1", "m2"])
+            prov.chat("sys", [{"role": "user", "text": "hi"}], [])
+            self.assertEqual(calls[-1], "m2")
+
+    def test_auth_error_is_not_retried(self):
+        from unittest import mock
+        p, prov = self._provider()
+        calls = []
+
+        def fake_post(url, body, headers):
+            calls.append(url)
+            raise p.AIError("bad key", 403)
+
+        with mock.patch.object(p, "_post", fake_post):
+            with self.assertRaises(p.AIError):
+                prov.chat("sys", [{"role": "user", "text": "hi"}], [])
+        self.assertEqual(len(calls), 1)
