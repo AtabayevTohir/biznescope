@@ -174,9 +174,11 @@ def products(request):
         rows = [r for r in rows if r["p"].stock_quantity <= r["p"].min_stock or
                 (r["m"].get("days_left") is not None and r["m"]["days_left"] < b.lead_time_days + 7)]
     totals = {"value": sum(r["p"].stock_value for r in rows), "units": sum(r["p"].stock_quantity for r in rows)}
+    from .services import market
+    hints = market.page_hints(b, pm, limit=3) if not (q or cat or stock) else []
     cats = b.products.filter(is_active=True).values_list("category", flat=True).distinct().order_by("category")
     return render(request, "core/products.html", {"rows": rows, "q": q, "category": cat, "categories": cats,
-                                                  "stock": stock, "totals": totals, "nav": "products"})
+                                                  "stock": stock, "totals": totals, "hints": hints, "nav": "products"})
 
 
 @business_required
@@ -191,7 +193,11 @@ def product_form(request, pk=None):
         p.save()
         messages.success(request, f"{p.name} saqlandi")
         return redirect(safe_next(request, request.POST.get("next"), reverse("products")))
-    return render(request, "core/product_form.html", {"form": form, "obj": instance, "nav": "products",
+    ai = None
+    if instance:
+        from .services import market
+        ai = market.stock_view(request.business, instance)
+    return render(request, "core/product_form.html", {"form": form, "obj": instance, "nav": "products", "ai": ai,
                                                       "next": safe_next(request, request.GET.get("next"), "")})
 
 

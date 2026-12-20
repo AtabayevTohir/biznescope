@@ -296,6 +296,69 @@ def partner_moves(business, limit=5):
                   "source": "hamkorlar tarmog'i", "link": reverse("dashboard")}
 
 
+def market_search(business, product="", side="sellers", quantity=None):
+    """Ranked listings on the B2B market. side=sellers: who sells this (we buy). side=buyers: who wants it (we sell),
+    with a suggested split of `quantity`. Only what other businesses published is used."""
+    from core.services import market
+    p = find_product(business, product) if product else None
+    qty = int(quantity) if quantity else None
+    if side == "buyers":
+        rows, left = market.find_buyers(business, p, query=product, qty=qty)
+    else:
+        rows, left = market.find_sellers(business, p, query=product, need_qty=qty), None
+    data = {"side": side, "product": p.name if p else product, "count": len(rows), "unallocated": left,
+            "results": [{"business": r["name"], "title": r["listing"].title, "price_som": r0(r["listing"].price),
+                         "unit": r["listing"].unit, "quantity": r["listing"].quantity,
+                         "delivery_days": r["listing"].delivery_days, "completed_deals": r["completed"],
+                         "match_score": r["score"], "why": r["reasons"],
+                         **({"suggested_qty": r.get("suggested_qty")} if side == "buyers" else {})} for r in rows]}
+    if side == "buyers":
+        data["note"] = "Taqsimot faqat tavsiya: xaridor taklifni qabul qilmaguncha hech narsa sotilmagan"
+    card_rows = [{"name": r["name"], "pct": r["score"],
+                  "sub": f"{r0(r['listing'].price):,} so'm · {r['listing'].quantity} {r['listing'].unit}".replace(",", " ")
+                         + (f" · taklif: {r['suggested_qty']} {r['listing'].unit}" if r.get("suggested_qty") else "")
+                         + " · " + ", ".join(r["reasons"][:2]),
+                  "connected": False} for r in rows[:5]]
+    from urllib.parse import quote
+    q = quote(p.name if p else product)
+    return data, {"type": "partners", "title": ("Sotuvchilar" if side != "buyers" else "Xaridorlar") + " · Bozor",
+                  "rows": card_rows, "source": "bozordagi e'lonlar",
+                  "link": reverse("market") + f"?tab={'buy' if side == 'buyers' else 'sell'}&q={q}"}
+
+
+def my_deals(business):
+    """Open B2B deals and which ones wait for the owner's answer."""
+    from core.models import Deal
+    from core.services import market
+    from django.db.models import Q
+    rows = []
+    for d in Deal.objects.filter(Q(buyer=business) | Q(seller=business), status__in=Deal.OPEN)[:15]:
+        rows.append({"number": d.number, "title": d.title, "status": d.get_status_display(),
+                     "with": market.display_name(d.other(business)), "role": "xaridor" if d.role(business) == "buyer" else "sotuvchi",
+                     "quantity": d.quantity, "price_som": r0(d.unit_price), "your_turn": market.my_turn(d, business)})
+    card = {"type": "partners", "title": "Bitimlar", "source": "bozor",
+            "rows": [{"name": f"{r['number']} · {r['title']}", "pct": None,
+                      "sub": f"{r['with']} · {r['status']}" + (" · javobingiz kerak" if r["your_turn"] else ""),
+                      "connected": r["your_turn"]} for r in rows[:6]], "link": reverse("deals")}
+    return {"open_deals": rows, "waiting_for_you": sum(1 for r in rows if r["your_turn"])}, card
+
+
+def prepare_listing(business, product, quantity=None, kind="sell"):
+    """Pre-fill a listing form for the owner to check and publish. Nothing is published by this tool."""
+    p = find_product(business, product)
+    if not p:
+        return {"prepared": False, "error": "mahsulot topilmadi"}, None
+    kind = "buy" if kind == "buy" else "sell"
+    qty = int(quantity) if quantity else (p.stock_quantity if kind == "sell" else 0)
+    url = reverse("listing_create") + f"?product={p.pk}&kind={kind}" + (f"&qty={qty}" if qty else "")
+    return ({"prepared": True, "published": False, "product": p.name, "quantity": qty,
+             "next_step": "Egasi formani tekshirib, 'E'lonni joylash' tugmasini bosishi kerak"},
+            {"type": "stats", "title": f"E'lon qoralamasi · {p.name}",
+             "items": [{"label": "Miqdor", "value": qty, "fmt": "int"},
+                       {"label": "Tannarx", "value": r0(p.purchase_cost), "fmt": "som"}],
+             "source": "hali joylanmagan — tekshirib joylang", "link": url})
+
+
 # ------------------------------------------------------------------ registry
 
 TOOLS = [
@@ -335,6 +398,22 @@ TOOLS = [
                     "can supply products that are running out. Use for 'sekin sotilayotgan tovarni nima qilay', "
                     "'ortiqcha zaxira', 'kimga sotsam bo'ladi'.",
      "parameters": {"type": "object", "properties": {"limit": {"type": "integer"}}}},
+    {"name": "market_search", "fn": market_search,
+     "description": "Search the in-app B2B market (Bozor). side=sellers: businesses selling this product, ranked by match, "
+                    "price, quantity, delivery and completed deals, with reasons. side=buyers: businesses that want it, "
+                    "with a suggested split of `quantity`. Use for buying what runs out, comparing prices, or selling excess.",
+     "parameters": {"type": "object", "properties": {
+         "product": {"type": "string"}, "side": {"type": "string", "enum": ["sellers", "buyers"]},
+         "quantity": {"type": "integer"}}, "required": ["product"]}},
+    {"name": "my_deals", "fn": my_deals,
+     "description": "The owner's open B2B deals (offers, agreed, shipped) and which wait for their answer.",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "prepare_listing", "fn": prepare_listing,
+     "description": "Pre-fill a market listing (sell excess, or a buy request) for the owner to review. Does NOT publish; "
+                    "tell the owner to open the card and press the publish button.",
+     "parameters": {"type": "object", "properties": {
+         "product": {"type": "string"}, "quantity": {"type": "integer"}, "kind": {"type": "string", "enum": ["sell", "buy"]}},
+         "required": ["product"]}},
     {"name": "find_suppliers", "fn": find_suppliers,
      "description": "Suppliers and wholesalers from the partner network that offer a product type.",
      "parameters": {"type": "object", "properties": {"product_query": {"type": "string"}}}},

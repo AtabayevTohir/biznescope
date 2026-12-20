@@ -8,6 +8,14 @@
     <a class="btn btn-primary" href="{% url 'product_create' %}"><i data-lucide="plus"></i>Mahsulot qo'shish</a>
   </div>
 </div>
+{% if hints %}
+<div class="ai-hints">
+  <span class="ask-mark">B</span>
+  <div class="ai-hint-list">
+    {% for h in hints %}<a class="ai-hint {{ h.tone }}" href="{{ h.link }}"><i data-lucide="{{ h.icon }}"></i><span>{{ h.text }}</span><b>{{ h.cta }}<i data-lucide="arrow-right"></i></b></a>{% endfor %}
+  </div>
+</div>
+{% endif %}
 <div class="card">
   <form class="toolbar" method="get">
     <label class="input-icon"><i data-lucide="search"></i><input class="input" name="q" value="{{ q }}" placeholder="Nomi, SKU yoki barkod"></label>

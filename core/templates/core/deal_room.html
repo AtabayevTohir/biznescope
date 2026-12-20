@@ -1,0 +1,120 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}{{ d.number }} · {{ d.title }}{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>{{ d.title }}</h1><p class="sub"><span class="mono">{{ d.number }}</span> · {% if role == 'buyer' %}Sotuvchi{% else %}Xaridor{% endif %}: <b>{{ other_name }}</b> · {{ other.get_region_display }} · {% if completed %}{{ completed }} ta yakunlangan bitim{% else %}platformada yangi{% endif %}</p></div>
+</div>
+{% include "core/_market_tabs.html" with active="deals" %}
+
+{% if cur >= 0 %}
+<div class="stepper">
+  {% for code, label in steps %}<div class="{% if forloop.counter0 < cur %}done{% elif forloop.counter0 == cur %}{% if code == 'completed' %}done {% endif %}now{% endif %}">{{ label }}</div>{% endfor %}
+</div>
+{% else %}
+<div class="notice mt-8"><i data-lucide="circle-slash"></i><div>Bitim {{ d.get_status_display|lower }}.</div></div>
+{% endif %}
+
+<div class="grid g-main mt-16 deal-grid">
+  <div class="card deal-thread">
+    <div class="card-head"><h2>Muzokara tarixi</h2><span class="meta">{{ events|length }} ta yozuv</span></div>
+    <div class="thread-list">
+      {% for e in events %}
+      <div class="ev-line {% if e.actor_id == current_business.pk %}me{% else %}them{% endif %} {{ e.action }}">
+        {% if e.action == "message" %}
+          <div class="bubble"><span class="who">{% if e.actor_id == current_business.pk %}Siz{% else %}{{ other_name }}{% endif %}</span>{{ e.text|linebreaksbr }}</div>
+        {% elif e.action == "offer" or e.action == "counter" %}
+          <div class="term-card"><div class="tc-head"><i data-lucide="{% if e.action == 'offer' %}send{% else %}repeat{% endif %}"></i>{% if e.actor_id == current_business.pk %}Siz{% else %}{{ other_name }}{% endif %} · {{ e.get_action_display|lower }}</div>
+            <div class="tc-terms mono"><b>{{ e.quantity|num0 }} {{ d.unit }}</b> × {{ e.unit_price|money }} so'm = <b>{{ e.quantity|mul:e.unit_price|money }} so'm</b> · {{ e.delivery_days }} kunda</div>
+            {% if e.text %}<p class="tc-note">{{ e.text }}</p>{% endif %}</div>
+        {% else %}
+          <div class="sys"><i data-lucide="{% if e.action == 'accept' %}check-circle-2{% elif e.action == 'ship' %}truck{% elif e.action == 'receive' %}package-check{% else %}x-circle{% endif %}"></i>{% if e.actor_id == current_business.pk %}Siz{% else %}{{ other_name }}{% endif %} {{ e|verb:current_business.pk }}{% if e.text %}: “{{ e.text }}”{% endif %}</div>
+        {% endif %}
+        <time class="mono">{{ e.created_at|date:"d.m H:i" }}</time>
+      </div>
+      {% endfor %}
+      <span id="end"></span>
+    </div>
+    {% if d.status in "offer accepted shipped" %}
+    <form method="post" class="msg-form">{% csrf_token %}<input type="hidden" name="action" value="message">
+      <input class="input" name="text" maxlength="1000" placeholder="{{ other_name }} ga xabar yozing…" required autocomplete="off">
+      <button class="btn btn-primary" type="submit" aria-label="Yuborish"><i data-lucide="send"></i></button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="stack">
+    <div class="card card-pad deal-terms">
+      <h2 class="card-title">Joriy shartlar</h2>
+      <dl class="kv mt-16">
+        <dt>Miqdor</dt><dd>{{ d.quantity|num0 }} {{ d.unit }}</dd>
+        <dt>Narx</dt><dd>{{ d.unit_price|money }} so'm</dd>
+        <dt>Jami</dt><dd><b>{{ d.total|money }} so'm</b></dd>
+        <dt>Yetkazish</dt><dd>{{ d.delivery_days }} kun</dd>
+        <dt>Komissiya</dt><dd>{{ d.commission_pct|floatformat:0 }}% (pilot)</dd>
+        <dt>To'lov</dt><dd>tomonlar kelishuvi bo'yicha</dd>
+        <dt>Ombor</dt><dd>{% if role == 'buyer' %}{{ d.buyer_product.name|default:"bog'lanmagan" }}{% else %}{{ d.seller_product.name|default:"bog'lanmagan" }}{% endif %}</dd>
+      </dl>
+    </div>
+
+    <div class="card card-pad deal-actions">
+      {% if d.status == "offer" %}
+        {% if turn %}
+          <h2 class="card-title">Javobingiz kerak</h2>
+          <p class="sec mt-8" style="font-size:13px">{{ other_name }} shu shartlarni taklif qildi.</p>
+          <form method="post" class="mt-16 act-row">{% csrf_token %}
+            <button class="btn btn-primary" name="action" value="accept"><i data-lucide="check"></i>Qabul qilish</button>
+            <button class="btn btn-ghost btn-danger" name="action" value="reject">Rad etish</button>
+          </form>
+          <details class="counter mt-16"><summary>O'z narxingizni taklif qilish</summary>
+            <form method="post" class="form-grid mt-8">{% csrf_token %}<input type="hidden" name="action" value="counter">
+              <div class="field"><label>Miqdor</label><input class="input" type="number" name="quantity" min="1" value="{{ d.quantity }}" required></div>
+              <div class="field"><label>Narx, so'm</label><input class="input" type="number" name="unit_price" min="0" value="{{ d.unit_price|floatformat:0 }}" required></div>
+              <div class="field"><label>Yetkazish, kun</label><input class="input" type="number" name="delivery_days" min="0" max="60" value="{{ d.delivery_days }}" required></div>
+              <div class="field"><label>Izoh</label><input class="input" name="text" maxlength="300"></div>
+              <button class="btn full" type="submit"><i data-lucide="repeat"></i>Qarshi taklif yuborish</button>
+            </form>
+          </details>
+        {% else %}
+          <h2 class="card-title">Javob kutilmoqda</h2>
+          <p class="sec mt-8" style="font-size:13px">{{ other_name }} taklifingizni ko'rib chiqmoqda.</p>
+          <form method="post" class="mt-16">{% csrf_token %}<button class="btn btn-ghost btn-danger" name="action" value="cancel">Taklifni qaytarib olish</button></form>
+        {% endif %}
+      {% elif d.status == "accepted" %}
+        {% if role == "seller" %}
+          <h2 class="card-title">Tovarni jo'nating</h2>
+          <p class="sec mt-8" style="font-size:13px">Jo'natganingizni belgilang.{% if d.seller_product %} {{ d.quantity }} {{ d.unit }} "{{ d.seller_product.name }}" omboringizdan ayiriladi.{% endif %}</p>
+          <form method="post" class="mt-16 act-row">{% csrf_token %}
+            <button class="btn btn-primary" name="action" value="ship"><i data-lucide="truck"></i>Jo'natildi</button>
+            <button class="btn btn-ghost btn-danger" name="action" value="cancel">Bekor qilish</button>
+          </form>
+        {% else %}
+          <h2 class="card-title">Kelishildi</h2>
+          <p class="sec mt-8" style="font-size:13px">{{ other_name }} jo'natishini kutmoqdamiz.</p>
+          <form method="post" class="mt-16">{% csrf_token %}<button class="btn btn-ghost btn-danger" name="action" value="cancel">Bekor qilish</button></form>
+        {% endif %}
+      {% elif d.status == "shipped" %}
+        {% if role == "buyer" %}
+          <h2 class="card-title">Tovar keldimi?</h2>
+          <p class="sec mt-8" style="font-size:13px">Qabul qilganingizni tasdiqlang. Tanlangan mahsulot qoldig'iga {{ d.quantity }} {{ d.unit }} qo'shiladi.</p>
+          <form method="post" class="mt-16">{% csrf_token %}<input type="hidden" name="action" value="receive">
+            <div class="field"><label>Omborga qo'shish</label><select class="input select" name="product"><option value="">— qo'shmaslik —</option>{% for p in my_products %}<option value="{{ p.pk }}" {% if p == default_product %}selected{% endif %}>{{ p.name }} ({{ p.stock_quantity }} {{ p.unit }})</option>{% endfor %}</select></div>
+            <button class="btn btn-primary mt-16" type="submit"><i data-lucide="package-check"></i>Qabul qildim</button>
+          </form>
+        {% else %}
+          <h2 class="card-title">Jo'natildi</h2>
+          <p class="sec mt-8" style="font-size:13px">{{ other_name }} qabul qilganini tasdiqlashini kutmoqdamiz.</p>
+        {% endif %}
+      {% elif d.status == "completed" %}
+        <h2 class="card-title">Bitim yakunlandi</h2>
+        <p class="sec mt-8" style="font-size:13px">Ikkala tomon ham tasdiqladi. Bu bitim ikkala biznesning ishonchlilik tarixiga qo'shildi.</p>
+      {% else %}
+        <h2 class="card-title">{{ d.get_status_display }}</h2>
+        <a class="btn mt-16" href="{% url 'market' %}">Bozorga qaytish</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>const t=document.querySelector('.thread-list'); if(t) t.scrollTop=t.scrollHeight;</script>
+{% endblock %}

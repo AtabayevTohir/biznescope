@@ -137,11 +137,18 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.ERROR("Seed style and market first"))
                 return
             with transaction.atomic():
+                # demo partner shops (and their listings, deals and profiles) go first, then everything is rebuilt
+                for b in Business.objects.filter(owner__username__startswith="demo-partner-"):
+                    u = b.owner
+                    b.delete()
+                    u.delete()
                 PartnerProfile.objects.filter(is_demo=True).delete()
                 PartnerProfile.objects.filter(business__in=[style, market]).delete()
                 Benchmark.objects.filter(is_synthetic=True).delete()
                 self.benchmarks(rng)
                 self.partners(style, market)
+                from core.services.demo_market import seed as seed_market
+                seed_market()
         self.stdout.write(self.style.SUCCESS(
             f"Done ({part}). Log in as stylehouse / {DEMO_PASSWORD}  or  oilamarket / {DEMO_PASSWORD}"))
 

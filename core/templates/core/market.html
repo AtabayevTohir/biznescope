@@ -1,0 +1,59 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Bozor{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Bozor</h1><p class="sub">Bizneslar orasida sotish va sotib olish. Taklif, narx kelishuvi va bitim — hammasi shu yerda, telefon raqamisiz</p></div>
+  <div class="head-actions">
+    <a class="btn" href="{% url 'listing_create' %}?kind=buy"><i data-lucide="shopping-basket"></i>Xarid so'rovi</a>
+    <a class="btn btn-primary" href="{% url 'listing_create' %}"><i data-lucide="plus"></i>Sotuvga chiqarish</a>
+  </div>
+</div>
+{% include "core/_market_tabs.html" with active=tab %}
+
+{% if hints %}
+<section class="mk-hints">
+  <div class="mk-hints-head"><span class="ask-mark">B</span><div><b>Sizga mos imkoniyatlar</b><span class="muted"> · omboringiz va bozordagi e'lonlar asosida</span></div></div>
+  <div class="mk-hint-grid">
+  {% for h in hints %}
+    <div class="mk-hint {{ h.kind }}">
+      {% if h.kind == "low" %}
+      <div class="mh-problem"><span class="dot p1"></span><b>{{ h.p.name }}</b> {% if h.m.days_left is not None %}{{ h.m.days_left|days }} kunda tugaydi{% else %}tugagan{% endif %}</div>
+      <p class="mh-text">Keyingi buyurtmagacha ~{{ h.need }} {{ h.p.unit }} kerak. Bozorda {{ h.rows|length }} ta mos taklif bor, eng mosi:</p>
+      {% with r=h.rows.0 %}<a class="mh-offer" href="{% url 'listing_detail' r.listing.pk %}"><span>{{ r.name }}</span><span class="mono">{{ r.listing.price|money }} so'm · {{ r.listing.delivery_days }} kun</span></a>
+      <div class="mh-why">{{ r.reasons|join:" · " }}</div>{% endwith %}
+      <div class="mh-actions"><a class="btn btn-sm btn-primary" href="{% url 'listing_detail' h.rows.0.listing.pk %}">Taklif yuborish</a>
+        <a class="btn btn-sm" href="{% url 'market' %}?tab=sell&q={{ h.p.name|urlencode }}">Hammasini solishtirish</a></div>
+      {% else %}
+      <div class="mh-problem"><span class="dot"></span><b>{{ h.p.name }}</b> {% if h.m.days_left is not None %}{{ h.m.days_left|floatformat:0 }} kunga yetadi{% else %}sotilmayapti{% endif %}</div>
+      {% if h.rows %}
+      <p class="mh-text">~{{ h.extra }} {{ h.p.unit }} ortiqcha. {{ h.rows|length }} ta biznes shuni sotib olmoqchi. Taklif qilingan taqsimot:</p>
+      <div class="mh-split">{% for r in h.rows %}{% if r.suggested_qty %}<a href="{% url 'listing_detail' r.listing.pk %}"><span>{{ r.name }}</span><b class="mono">{{ r.suggested_qty }} {{ h.p.unit }}</b></a>{% endif %}{% endfor %}</div>
+      <div class="mh-why">Bu faqat tavsiya: har biri taklifingizni qabul qilgandagina sotiladi</div>
+      <div class="mh-actions"><a class="btn btn-sm btn-primary" href="{% url 'listing_detail' h.rows.0.listing.pk %}">Birinchisiga taklif</a>
+        <a class="btn btn-sm" href="{% url 'listing_create' %}?product={{ h.p.pk }}&qty={{ h.extra }}">Sotuvga chiqarish</a></div>
+      {% else %}
+      <p class="mh-text">~{{ h.extra }} {{ h.p.unit }} ortiqcha, lekin hozircha xarid so'rovi yo'q. Sotuvga chiqarsangiz, kerak bo'lganlar sizni topadi.</p>
+      <div class="mh-actions"><a class="btn btn-sm btn-primary" href="{% url 'listing_create' %}?product={{ h.p.pk }}&qty={{ h.extra }}">Sotuvga chiqarish</a></div>
+      {% endif %}
+      {% endif %}
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<form class="toolbar mk-search" method="get">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  <label class="input-icon"><i data-lucide="search"></i><input class="input" name="q" value="{{ q }}" placeholder="{% if tab == 'sell' %}Qaysi tovar kerak? Masalan: xudi, shakar{% else %}Nimani sotmoqchisiz? Masalan: kepka{% endif %}"></label>
+  <select class="input select" name="region" onchange="this.form.submit()"><option value="">Barcha hududlar</option>{% for code, label in regions %}<option value="{{ code }}" {% if code == region %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <button class="btn" type="submit">Qidirish</button>
+</form>
+{% if q %}<p class="muted mk-rank-note">Natijalar mos kelishi, narx, miqdor, yetkazish va bajarilgan bitimlar bo'yicha saralangan. Raqam — moslik bahosi (100 dan)</p>{% endif %}
+
+<div class="card lst-list">
+  {% for r in rows %}{% include "core/_listing_card.html" %}{% empty %}
+  <div class="empty"><i data-lucide="store"></i><h3>{% if q %}"{{ q }}" bo'yicha e'lon topilmadi{% else %}Hozircha e'lon yo'q{% endif %}</h3>
+    <p>{% if tab == 'sell' %}Xarid so'rovi joylang — sotuvchilar sizga taklif yuboradi{% else %}Tovaringizni sotuvga chiqaring — xaridorlar sizni topadi{% endif %}</p></div>
+  {% endfor %}
+</div>
+{% endblock %}

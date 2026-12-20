@@ -312,3 +312,89 @@ class PurchaseOrderLine(models.Model):
     @property
     def line_total(self):
         return self.quantity * self.unit_cost
+
+
+# ---------------------------------------------------------------- B2B market (Bozor)
+
+class Listing(Timestamped):
+    """A public offer to sell, or a public request to buy, published by its owner (never by the AI on its own)."""
+    KIND_CHOICES = [("sell", "Sotaman"), ("buy", "Sotib olaman")]
+    STATUS_CHOICES = [("active", "Faol"), ("paused", "To'xtatilgan"), ("closed", "Yopilgan")]
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="listings")
+    kind = models.CharField("Turi", max_length=4, choices=KIND_CHOICES, default="sell")
+    product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True, related_name="listings",
+                                verbose_name="Ombordagi mahsulot")
+    title = models.CharField("Nomi", max_length=160)
+    category = models.CharField("Kategoriya", max_length=80, blank=True)
+    quantity = models.PositiveIntegerField("Miqdor", validators=[MinValueValidator(1)])
+    unit = models.CharField("Birlik", max_length=8, default="dona")
+    price = models.DecimalField("Narx (1 birlik, so'm)", max_digits=14, decimal_places=2,
+                                validators=[MinValueValidator(0)])
+    min_order = models.PositiveIntegerField("Minimal buyurtma", default=1, validators=[MinValueValidator(1)])
+    delivery_days = models.PositiveSmallIntegerField("Yetkazish (kun)", default=2,
+                                                     validators=[MinValueValidator(0), MaxValueValidator(60)])
+    note = models.CharField("Izoh", max_length=300, blank=True)
+    status = models.CharField(max_length=8, choices=STATUS_CHOICES, default="active")
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.get_kind_display()}: {self.title}"
+
+
+class Deal(Timestamped):
+    """A negotiation and then a trade between two businesses. The side that did NOT set the current terms
+    answers (accept / reject / counter). After agreement the seller ships and the buyer confirms receipt."""
+    STATUS_CHOICES = [("offer", "Muzokara"), ("accepted", "Kelishildi"), ("shipped", "Jo'natildi"),
+                      ("completed", "Yakunlandi"), ("rejected", "Rad etildi"), ("cancelled", "Bekor qilindi")]
+    OPEN = ("offer", "accepted", "shipped")
+    listing = models.ForeignKey(Listing, on_delete=models.SET_NULL, null=True, blank=True, related_name="deals")
+    buyer = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="deals_bought")
+    seller = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="deals_sold")
+    title = models.CharField(max_length=160)
+    unit = models.CharField(max_length=8, default="dona")
+    quantity = models.PositiveIntegerField()
+    unit_price = models.DecimalField(max_digits=14, decimal_places=2)
+    delivery_days = models.PositiveSmallIntegerField(default=2)
+    terms_by = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="+")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="offer")
+    seller_product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    buyer_product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    commission_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    buyer_seen_at = models.DateTimeField(null=True, blank=True)
+    seller_seen_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-id"]
+
+    @property
+    def number(self):
+        return f"B-{self.pk:05d}"
+
+    @property
+    def total(self):
+        return self.quantity * self.unit_price
+
+    def other(self, business):
+        return self.seller if business.pk == self.buyer_id else self.buyer
+
+    def role(self, business):
+        return "buyer" if business.pk == self.buyer_id else "seller" if business.pk == self.seller_id else None
+
+
+class DealEvent(Timestamped):
+    """Everything that happened in a deal, in order: offers, counter-offers, decisions and chat messages."""
+    ACTION_CHOICES = [("offer", "Taklif"), ("counter", "Qarshi taklif"), ("accept", "Qabul qildi"),
+                      ("reject", "Rad etdi"), ("cancel", "Bekor qildi"), ("ship", "Jo'natdi"),
+                      ("receive", "Qabul qilib oldi"), ("message", "Xabar")]
+    deal = models.ForeignKey(Deal, on_delete=models.CASCADE, related_name="events")
+    actor = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="+")
+    action = models.CharField(max_length=10, choices=ACTION_CHOICES)
+    quantity = models.PositiveIntegerField(null=True, blank=True)
+    unit_price = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    delivery_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    text = models.CharField(max_length=1000, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]

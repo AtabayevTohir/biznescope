@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .models import Business, Expense, PartnerProfile, Product, Sale
+from .models import Business, Expense, Listing, PartnerProfile, Product, Sale
 
 
 class StyledMixin:
@@ -32,7 +32,7 @@ class RegisterForm(StyledMixin, UserCreationForm):
         from django.conf import settings
         name = self.cleaned_data["username"]
         reserved = set(settings.DEMO_USERNAMES) | {"admin", "root", "administrator", "support", "biznescope"}
-        if name.lower() in reserved:
+        if name.lower() in reserved or name.lower().startswith("demo-partner-"):
             raise forms.ValidationError("Bu login band. Boshqasini tanlang")
         return name
 
@@ -178,4 +178,46 @@ class RestockForm(StyledMixin, forms.Form):
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
+        self._style()
+
+
+class ListingForm(StyledMixin, forms.ModelForm):
+    class Meta:
+        model = Listing
+        fields = ["kind", "product", "title", "quantity", "unit", "price", "min_order", "delivery_days", "note"]
+        widgets = {"note": forms.TextInput()}
+
+    def __init__(self, *a, business=None, **kw):
+        super().__init__(*a, **kw)
+        self.business = business
+        self.fields["product"].queryset = business.products.filter(is_active=True).order_by("name") if business else Product.objects.none()
+        self.fields["product"].required = False
+        self.fields["product"].empty_label = "— bog'lanmagan —"
+        self.fields["product"].help_text = "Sotilsa ombordan avtomatik ayiriladi, sotib olinsa qo'shiladi"
+        self.fields["price"].help_text = "Sotaman: 1 birlik narxi. Sotib olaman: to'lashga tayyor narx"
+        self.fields["quantity"].help_text = "Sotaman: bera oladigan miqdor. Sotib olaman: kerakli miqdor"
+        self._style()
+
+    def clean(self):
+        c = super().clean()
+        p = c.get("product")
+        if p and c.get("kind") == "sell" and c.get("quantity") and c["quantity"] > p.stock_quantity:
+            self.add_error("quantity", f"Omboringizda {p.stock_quantity} {p.unit} bor")
+        if c.get("min_order") and c.get("quantity") and c["min_order"] > c["quantity"]:
+            self.add_error("min_order", "Minimal buyurtma umumiy miqdordan katta bo'lmasin")
+        return c
+
+
+class OfferForm(StyledMixin, forms.Form):
+    quantity = forms.IntegerField(label="Miqdor", min_value=1, max_value=1_000_000)
+    unit_price = forms.DecimalField(label="Narx (1 birlik, so'm)", min_value=0, max_digits=14, decimal_places=0)
+    delivery_days = forms.IntegerField(label="Yetkazish (kun)", min_value=0, max_value=60)
+    my_product = forms.ModelChoiceField(label="Ombordagi mahsulotim", queryset=Product.objects.none(), required=False,
+                                        empty_label="— bog'lanmagan —")
+    note = forms.CharField(label="Izoh", max_length=300, required=False)
+
+    def __init__(self, *a, business=None, **kw):
+        super().__init__(*a, **kw)
+        if business:
+            self.fields["my_product"].queryset = business.products.filter(is_active=True).order_by("name")
         self._style()

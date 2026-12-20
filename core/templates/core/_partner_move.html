@@ -7,22 +7,17 @@
   {% if item.advice %}
   <p class="mv-advice"><i data-lucide="{% if item.advice.kind == 'sell' %}hand-coins{% elif item.advice.kind == 'return' %}repeat{% else %}truck{% endif %}"></i><span>{{ item.advice.text }}</span></p>
   <div class="mv-actions">
-    {% if item.advice.connected %}
-      {% if item.advice.phone %}<a class="btn btn-sm btn-primary" href="tel:{{ item.advice.phone }}"><i data-lucide="phone"></i>{{ item.advice.phone }}</a>{% endif %}
-      <a class="btn btn-sm" href="{{ item.tg }}" target="_blank" rel="noopener"><i data-lucide="send"></i>Telegram</a>
-    {% elif item.advice.pending %}
-      <span class="tag">So'rov yuborilgan</span>
+    {% if kind == "slow" %}
+      <a class="btn btn-sm btn-primary" href="{% url 'listing_create' %}?product={{ item.p.pk }}{% if item.m.days_left %}&qty={{ item.p.stock_quantity }}{% endif %}"><i data-lucide="megaphone"></i>Sotuvga chiqarish</a>
+      <a class="btn btn-sm" href="{% url 'market' %}?tab=buy&q={{ item.p.name|urlencode }}"><i data-lucide="search"></i>Xaridorlar</a>
     {% else %}
-      <form method="post" action="{% url 'partner_request' item.advice.partner.pk %}">{% csrf_token %}
-        <input type="hidden" name="next" value="{% url 'dashboard' %}">
-        <input type="hidden" name="message" value="{{ item.msg }}">
-        <button class="btn btn-sm btn-primary" type="submit"><i data-lucide="handshake"></i>Bog'lanish</button>
-      </form>
+      <a class="btn btn-sm btn-primary" href="{% url 'market' %}?tab=sell&q={{ item.p.name|urlencode }}"><i data-lucide="search"></i>Bozordan topish</a>
+      <form method="post" action="{% url 'po_create' %}">{% csrf_token %}<button class="btn btn-sm" type="submit"><i data-lucide="clipboard-list"></i>Qoralama</button></form>
     {% endif %}
-    {% if kind == "low" %}<form method="post" action="{% url 'po_create' %}">{% csrf_token %}<button class="btn btn-sm" type="submit"><i data-lucide="clipboard-list"></i>Qoralama</button></form>{% endif %}
     <span class="mv-who">{{ item.advice.partner.get_role_display }}{% if item.advice.same_region %} · shu hududda{% endif %}</span>
   </div>
   {% else %}
-  <p class="mv-advice muted"><i data-lucide="percent"></i><span>{% if kind == "slow" %}Hamkorlar orasida xaridor topilmadi — chegirma bilan soting yoki to'plam qilib qo'shing{% else %}Hamkorlar orasida yetkazib beruvchi yo'q — odatdagi yetkazib beruvchingizdan buyurtma bering{% endif %}</span></p>
+  <p class="mv-advice muted"><i data-lucide="percent"></i><span>{% if kind == "slow" %}Hamkorlar orasida xaridor topilmadi — bozorga chiqaring yoki chegirma qiling{% else %}Hamkorlar orasida yetkazib beruvchi yo'q — bozordan qidiring{% endif %}</span></p>
+  <div class="mv-actions">{% if kind == "slow" %}<a class="btn btn-sm" href="{% url 'listing_create' %}?product={{ item.p.pk }}"><i data-lucide="megaphone"></i>Sotuvga chiqarish</a>{% else %}<a class="btn btn-sm" href="{% url 'market' %}?tab=sell&q={{ item.p.name|urlencode }}"><i data-lucide="search"></i>Bozordan topish</a>{% endif %}</div>
   {% endif %}
 </div>

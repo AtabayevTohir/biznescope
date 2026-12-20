@@ -13,6 +13,7 @@
       <a href="{% url 'sales' %}" class="{% if nav == 'sales' %}on{% endif %}"><i data-lucide="receipt-text"></i>Savdolar</a>
       <a href="{% url 'products' %}" class="{% if nav == 'products' %}on{% endif %}"><i data-lucide="package"></i>Mahsulotlar</a>
       <a href="{% url 'po_list' %}" class="{% if nav == 'po' %}on{% endif %}"><i data-lucide="truck"></i>Buyurtmalar</a>
+      <a href="{% url 'market' %}" class="{% if nav == 'market' %}on{% endif %}"><i data-lucide="store"></i>Bozor{% if market_count %}<span class="count hot">{{ market_count }}</span>{% endif %}</a>
       <a href="{% url 'import' %}" class="{% if nav == 'import' %}on{% endif %}"><i data-lucide="file-up"></i>Import</a>
     </nav>
 

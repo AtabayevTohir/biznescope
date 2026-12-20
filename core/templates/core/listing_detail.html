@@ -1,0 +1,62 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}{{ l.title }}{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>{{ l.title }}</h1><p class="sub"><span class="tag {% if l.kind == 'buy' %}amber{% endif %}">{{ l.get_kind_display }}</span> · {{ seller_name }} · {{ l.business.get_region_display }}</p></div>
+  {% if own %}<div class="head-actions"><a class="btn" href="{% url 'listing_edit' l.pk %}"><i data-lucide="pencil"></i>Tahrirlash</a></div>{% endif %}
+</div>
+{% include "core/_market_tabs.html" with active=l.kind %}
+<div class="grid g-main">
+  <div class="stack">
+    <div class="card card-pad">
+      <div class="ld-terms">
+        <div><span class="muted">Narx</span><b class="mono">{% if l.price %}{{ l.price|money }} so'm/{{ l.unit }}{% else %}kelishiladi{% endif %}</b></div>
+        <div><span class="muted">{% if l.kind == 'sell' %}Mavjud{% else %}Kerak{% endif %}</span><b class="mono">{{ l.quantity|num0 }} {{ l.unit }}</b></div>
+        {% if l.kind == 'sell' %}<div><span class="muted">Minimal buyurtma</span><b class="mono">{{ l.min_order }} {{ l.unit }}</b></div>{% endif %}
+        <div><span class="muted">Yetkazish</span><b class="mono">{{ l.delivery_days }} kun</b></div>
+      </div>
+      {% if l.note %}<p class="ld-note">{{ l.note }}</p>{% endif %}
+      <div class="ld-trust"><i data-lucide="shield-check"></i><span>{{ seller_name }}: {% if completed %}{{ completed }} ta yakunlangan bitim{% else %}platformada yangi, hali yakunlangan bitim yo'q{% endif %}{% if same_region and not own %} · siz bilan bir hududda{% endif %}</span></div>
+    </div>
+    {% if deals %}
+    <div class="card">
+      <div class="card-head"><h2>{% if own %}Shu e'lon bo'yicha bitimlar{% else %}Sizning bitimlaringiz{% endif %}</h2></div>
+      <div class="table-wrap"><table class="t"><tbody>
+        {% for d in deals %}<tr class="clickable" onclick="location.href='{% url 'deal_room' d.pk %}'">
+          <td class="mono">{{ d.number }}</td><td>{% if own %}{% if d.buyer_id == l.business_id %}{{ d.seller.name }}{% else %}{{ d.buyer.name }}{% endif %}{% endif %}</td>
+          <td class="r mono">{{ d.quantity }} × {{ d.unit_price|money }}</td><td><span class="tag {% if d.status == 'completed' %}green{% elif d.status == 'offer' %}amber{% endif %}">{{ d.get_status_display }}</span></td></tr>{% endfor %}
+      </tbody></table></div>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if not own %}
+  <form method="post" class="card card-pad offer-form" novalidate>{% csrf_token %}
+    <h2 class="card-title">{% if l.kind == 'sell' %}Sotib olish taklifi{% else %}Sotish taklifi{% endif %}</h2>
+    <p class="sec mt-8" style="font-size:13px">Narxni o'zgartirsangiz, {{ seller_name }} qabul qiladi, rad etadi yoki o'z narxini yozadi. Telefon raqam kerak emas.</p>
+    {% for e in form.non_field_errors %}<div class="notice warn mt-16"><i data-lucide="alert-triangle"></i>{{ e }}</div>{% endfor %}
+    <div class="form-grid mt-16">
+      {% include "core/_field.html" with field=form.quantity %}
+      {% include "core/_field.html" with field=form.unit_price %}
+      {% include "core/_field.html" with field=form.delivery_days %}
+      {% include "core/_field.html" with field=form.my_product %}
+      {% include "core/_field.html" with field=form.note full=1 %}
+    </div>
+    <div class="offer-total"><span class="muted">Jami</span><b class="mono" id="offer-total">—</b></div>
+    <p class="muted" style="font-size:12px">{% if l.kind == 'sell' %}Qabul qilib olganingizda tovar tanlangan mahsulotingizga qo'shiladi{% else %}Jo'natganingizda tanlangan mahsulotingizdan ayiriladi{% endif %}. Komissiya: 0% (pilot).</p>
+    <button class="btn btn-primary mt-16" type="submit" style="width:100%"><i data-lucide="send"></i>Taklif yuborish</button>
+  </form>
+  {% else %}
+  <aside class="card card-pad" style="align-self:start"><h2 class="card-title">Bu sizning e'loningiz</h2>
+    <p class="sec mt-8" style="font-size:13px">Takliflar "Bitimlar" bo'limiga keladi. Javobingizni kutayotgan bitimlar menyuda raqam bilan ko'rinadi.</p></aside>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){ const q=document.getElementById('id_quantity'), p=document.getElementById('id_unit_price'), t=document.getElementById('offer-total');
+  if(!q||!p||!t) return;
+  const f=()=>{ const v=(parseFloat(q.value)||0)*(parseFloat(p.value)||0); t.textContent=v? Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'\u202f')+" so'm":'—'; };
+  q.addEventListener('input',f); p.addEventListener('input',f); f(); })();
+</script>
+{% endblock %}

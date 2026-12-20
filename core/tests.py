@@ -754,3 +754,115 @@ class PartnerAdviceTests(TestCase):
         self.assertRedirects(r, "/dashboard/", fetch_redirect_response=False)
         r = self.client.post(reverse("partner_request", args=[other.pk]), {"next": "https://evil.example/"})
         self.assertRedirects(r, reverse("matching"), fetch_redirect_response=False)
+
+
+class MarketTests(TestCase):
+    def setUp(self):
+        from core.models import Listing
+        self.ua, self.a = make_shop("shopa")
+        self.ub, self.b = make_shop("shopb")
+        _, self.c = make_shop("shopc")
+        self.a_xudi = Product.objects.create(business=self.a, name="Erkaklar xudisi", sku="AX", category="Erkaklar",
+                                             selling_price=Decimal(229000), purchase_cost=Decimal(120000), stock_quantity=5)
+        self.b_xudi = Product.objects.create(business=self.b, name="Xudi qora", sku="BX", category="Kiyim",
+                                             selling_price=Decimal(200000), purchase_cost=Decimal(90000), stock_quantity=100)
+        self.sell = Listing.objects.create(business=self.b, kind="sell", product=self.b_xudi, title="Xudi", quantity=50,
+                                           price=Decimal(110000), min_order=5, delivery_days=1)
+
+    def test_full_deal_moves_stock_on_both_sides(self):
+        from core.services import market as m
+        d = m.make_offer(self.a, self.sell, 10, 100000, 1, "salom", self.a_xudi)
+        self.assertEqual((d.buyer, d.seller, d.status), (self.a, self.b, "offer"))
+        with self.assertRaises(m.MarketError):
+            m.accept(self.a, d)                       # cannot accept your own terms
+        d = m.counter(self.b, d, 10, 105000, 1, "o'rtasi")
+        with self.assertRaises(m.MarketError):
+            m.counter(self.b, d, 10, 104000, 1)       # not your turn
+        d = m.accept(self.a, d)
+        self.sell.refresh_from_db()
+        self.assertEqual((d.status, self.sell.quantity), ("accepted", 40))
+        with self.assertRaises(m.MarketError):
+            m.ship(self.a, d)                          # buyer cannot ship
+        d = m.ship(self.b, d)
+        self.b_xudi.refresh_from_db()
+        self.assertEqual(self.b_xudi.stock_quantity, 90)
+        d = m.receive(self.a, d)
+        self.a_xudi.refresh_from_db()
+        self.assertEqual((d.status, self.a_xudi.stock_quantity), ("completed", 15))
+        self.assertEqual([e.action for e in d.events.all()], ["offer", "counter", "accept", "ship", "receive"])
+        self.assertEqual(m.completed_count({self.b.pk})[self.b.pk], 1)
+
+    def test_limits_and_cancel_returns_quantity(self):
+        from core.services import market as m
+        with self.assertRaises(m.MarketError):
+            m.make_offer(self.a, self.sell, 2, 110000, 1)      # below min order
+        with self.assertRaises(m.MarketError):
+            m.make_offer(self.a, self.sell, 51, 110000, 1)     # more than listed
+        with self.assertRaises(m.MarketError):
+            m.make_offer(self.b, self.sell, 10, 110000, 1)     # own listing
+        d = m.make_offer(self.a, self.sell, 20, 110000, 1)
+        d = m.accept(self.b, d)
+        self.sell.refresh_from_db()
+        self.assertEqual(self.sell.quantity, 30)
+        m.cancel(self.a, d)
+        self.sell.refresh_from_db()
+        self.assertEqual((self.sell.quantity, self.sell.status), (50, "active"))
+
+    def test_buyers_ranked_and_split_is_only_a_suggestion(self):
+        from core.models import Deal, Listing
+        from core.services import market as m
+        Listing.objects.create(business=self.b, kind="buy", title="Xudi", quantity=19, price=Decimal(100000))
+        Listing.objects.create(business=self.c, kind="buy", title="Xudi qishki", quantity=20, price=Decimal(105000))
+        rows, left = m.find_buyers(self.a, self.a_xudi, qty=44)
+        self.assertEqual(sorted(r["suggested_qty"] for r in rows), [19, 20])
+        self.assertEqual(left, 5)
+        self.assertTrue(all(r["reasons"] for r in rows))
+        self.assertFalse(Deal.objects.exists())
+
+    def test_third_party_cannot_see_deal_and_pages_render(self):
+        from core.services import market as m
+        d = m.make_offer(self.a, self.sell, 10, 100000, 1)
+        self.client.login(username="shopa", password="Parol12345!")
+        for name, args in [("market", []), ("market_mine", []), ("deals", []), ("listing_create", []),
+                           ("listing_detail", [self.sell.pk]), ("deal_room", [d.pk]), ("products", []),
+                           ("product_edit", [self.a_xudi.pk]), ("dashboard", [])]:
+            self.assertEqual(self.client.get(reverse(name, args=args)).status_code, 200, name)
+        self.assertEqual(self.client.get(reverse("market") + "?q=xudi").status_code, 200)
+        self.client.logout()
+        User.objects.filter(username="shopc").update()
+        self.client.login(username="shopc", password="Parol12345!")
+        self.assertEqual(self.client.get(reverse("deal_room", args=[d.pk])).status_code, 404)
+        r = self.client.post(reverse("deal_room", args=[d.pk]), {"action": "accept"})
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(self.client.get(reverse("listing_edit", args=[self.sell.pk])).status_code, 404)
+
+    def test_offer_through_page_and_badge_for_other_side(self):
+        self.client.login(username="shopa", password="Parol12345!")
+        r = self.client.post(reverse("listing_detail", args=[self.sell.pk]),
+                             {"quantity": 10, "unit_price": 100000, "delivery_days": 1, "note": "salom"})
+        self.assertEqual(r.status_code, 302)
+        self.client.logout()
+        self.client.login(username="shopb", password="Parol12345!")
+        r = self.client.get(reverse("market"))
+        self.assertEqual(r.context["market_count"], 1)
+
+    def test_demo_partner_answers_by_itself(self):
+        from core.services import market as m
+        prof = PartnerProfile.objects.create(display_name="Demo Tekstil", business_type="clothing", region="khorezm",
+                                             role="manufacturer", offers="xudi", is_demo=True, business=self.b)
+        with self.captureOnCommitCallbacks(execute=True):
+            d = m.make_offer(self.a, self.sell, 10, 100000, 1)    # 91% of price -> counter at the middle
+        d.refresh_from_db()
+        self.assertEqual((d.status, int(d.unit_price), d.terms_by), ("offer", 105000, self.b))
+        with self.captureOnCommitCallbacks(execute=True):
+            m.accept(self.a, d)                                   # demo seller ships right after agreement
+        d.refresh_from_db()
+        self.assertEqual(d.status, "shipped")
+
+    def test_listing_form_blocks_selling_more_than_stock(self):
+        self.client.login(username="shopa", password="Parol12345!")
+        r = self.client.post(reverse("listing_create"), {"kind": "sell", "product": self.a_xudi.pk, "title": "Xudi",
+                                                         "quantity": 50, "unit": "dona", "price": 100000, "min_order": 1,
+                                                         "delivery_days": 1})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("Omboringizda 5", r.content.decode())

@@ -1,0 +1,6 @@
+<div class="mk-tabs">
+  <a href="{% url 'market' %}?tab=sell" class="{% if active == 'sell' %}on{% endif %}"><i data-lucide="package-search"></i>Sotuvdagi tovarlar</a>
+  <a href="{% url 'market' %}?tab=buy" class="{% if active == 'buy' %}on{% endif %}"><i data-lucide="shopping-basket"></i>Xarid so'rovlari</a>
+  <a href="{% url 'market_mine' %}" class="{% if active == 'mine' %}on{% endif %}"><i data-lucide="megaphone"></i>Mening e'lonlarim</a>
+  <a href="{% url 'deals' %}" class="{% if active == 'deals' %}on{% endif %}"><i data-lucide="handshake"></i>Bitimlar{% if market_count %}<span class="count hot">{{ market_count }}</span>{% endif %}</a>
+</div>

@@ -160,3 +160,20 @@ def json_safe(v):
 def region(code):
     from core.models import Business
     return dict(Business.REGION_CHOICES).get(code, code)
+
+
+@register.filter
+def mul(a, b):
+    return _num(a) * _num(b)
+
+
+_VERB_ME = {"accept": "qabul qildingiz", "reject": "rad etdingiz", "cancel": "bekor qildingiz", "ship": "jo'natdingiz",
+            "receive": "qabul qilib oldingiz", "offer": "taklif", "counter": "qarshi taklif", "message": "xabar"}
+
+
+@register.filter
+def verb(event, me_id):
+    """Event action in the right person: 'Siz qabul qildingiz' / 'Urganch Tekstil qabul qildi'."""
+    if event.actor_id == me_id:
+        return _VERB_ME.get(event.action, event.get_action_display().lower())
+    return event.get_action_display().lower()

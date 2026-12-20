@@ -1,0 +1,36 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Mening e'lonlarim{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Bozor</h1><p class="sub">Siz joylagan e'lonlar. Faqat siz e'lon qo'sha, to'xtata yoki yopa olasiz</p></div>
+  <div class="head-actions">
+    <a class="btn" href="{% url 'listing_create' %}?kind=buy"><i data-lucide="shopping-basket"></i>Xarid so'rovi</a>
+    <a class="btn btn-primary" href="{% url 'listing_create' %}"><i data-lucide="plus"></i>Sotuvga chiqarish</a>
+  </div>
+</div>
+{% include "core/_market_tabs.html" with active="mine" %}
+<div class="card">
+  {% if listings %}
+  <div class="table-wrap"><table class="t">
+    <thead><tr><th>E'lon</th><th>Turi</th><th class="r">Miqdor</th><th class="r">Narx</th><th class="r">Bitimlar</th><th>Holat</th><th></th></tr></thead>
+    <tbody>{% for l in listings %}
+      <tr>
+        <td class="name-cell"><a href="{% url 'listing_detail' l.pk %}"><b>{{ l.title }}</b></a><span>{% if l.product %}omborda: {{ l.product.name }} · {{ l.product.stock_quantity }} {{ l.product.unit }}{% else %}ombor bilan bog'lanmagan{% endif %}</span></td>
+        <td><span class="tag {% if l.kind == 'buy' %}amber{% endif %}">{{ l.get_kind_display }}</span></td>
+        <td class="r mono">{{ l.quantity|num0 }} {{ l.unit }}</td>
+        <td class="r mono">{{ l.price|money }}</td>
+        <td class="r mono">{{ l.deals.count }}</td>
+        <td><span class="tag {% if l.status == 'active' %}green{% endif %}">{{ l.get_status_display }}</span></td>
+        <td class="r"><form method="post" class="row-actions">{% csrf_token %}<input type="hidden" name="id" value="{{ l.pk }}">
+          <a class="btn btn-sm btn-ghost" href="{% url 'listing_edit' l.pk %}">Tahrirlash</a>
+          {% if l.status == 'active' %}<button class="btn btn-sm" name="action" value="paused">To'xtatish</button>{% else %}<button class="btn btn-sm" name="action" value="active">Faollashtirish</button>{% endif %}
+          {% if l.status != 'closed' %}<button class="btn btn-sm btn-ghost btn-danger" name="action" value="closed">Yopish</button>{% endif %}
+        </form></td>
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="empty"><i data-lucide="megaphone"></i><h3>Hali e'lon yo'q</h3><p>Ortiqcha tovarni sotuvga chiqaring yoki kerakli tovar uchun xarid so'rovi joylang</p></div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends "core/app.html" %}
+{% block title %}{% if obj %}E'lonni tahrirlash{% else %}Yangi e'lon{% endif %}{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>{% if obj %}E'lonni tahrirlash{% else %}Yangi e'lon{% endif %}</h1><p class="sub">Saqlaganingizdan keyin e'lon bozorda boshqa bizneslarga ko'rinadi</p></div>
+</div>
+<div class="grid g-main">
+<form method="post" class="card card-pad" novalidate>{% csrf_token %}
+  {% for e in form.non_field_errors %}<div class="notice warn" style="margin-bottom:16px"><i data-lucide="alert-triangle"></i>{{ e }}</div>{% endfor %}
+  <div class="form-grid">
+    {% include "core/_field.html" with field=form.kind %}
+    {% include "core/_field.html" with field=form.product %}
+    {% include "core/_field.html" with field=form.title full=1 %}
+    {% include "core/_field.html" with field=form.quantity %}
+    {% include "core/_field.html" with field=form.unit %}
+    {% include "core/_field.html" with field=form.price %}
+    {% include "core/_field.html" with field=form.min_order %}
+    {% include "core/_field.html" with field=form.delivery_days %}
+    {% include "core/_field.html" with field=form.note full=1 %}
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">{% if obj %}Saqlash{% else %}E'lonni joylash{% endif %}</button>
+    <a class="btn btn-ghost" href="{% url 'market_mine' %}">Bekor qilish</a>
+  </div>
+</form>
+<aside class="card card-pad" style="align-self:start">
+  <h2 class="card-title">Bozorda nima ko'rinadi</h2>
+  <p class="sec mt-8" style="font-size:13px; line-height:20px">Boshqalar faqat shu e'londagi ma'lumotni va siz yakunlagan bitimlar sonini ko'radi. Savdo hajmingiz, foydangiz va ombor qoldig'ingiz ko'rinmaydi.</p>
+  <p class="sec mt-8" style="font-size:13px; line-height:20px">Taklif kelganda uni qabul qilasiz, rad etasiz yoki o'z narxingizni yozasiz. Hech narsa sizning roziligingizsiz sotilmaydi.</p>
+</aside>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% load biz %}<a class="lst" href="{% url 'listing_detail' r.listing.pk %}">
+  <div class="lst-main">
+    <div class="lst-top"><b>{{ r.listing.title }}</b>{% if r.score is not None %}<span class="lst-score mono" title="Moslik bahosi">{{ r.score }}</span>{% endif %}</div>
+    <div class="lst-who"><span>{{ r.name }}</span><span class="muted">· {{ r.listing.business.get_region_display }}{% if r.same_region %} · shu hudud{% endif %}</span>
+      <span class="muted">· {% if r.completed %}{{ r.completed }} ta bitim{% else %}yangi{% endif %}</span></div>
+    {% if r.reasons %}<div class="lst-why">{% for x in r.reasons %}<span>{{ x }}</span>{% endfor %}</div>{% endif %}
+  </div>
+  <div class="lst-terms">
+    <div class="lst-price mono">{% if r.listing.price %}{{ r.listing.price|money }}<small> so'm/{{ r.listing.unit }}</small>{% else %}kelishiladi{% endif %}</div>
+    <div class="lst-meta mono">{{ r.listing.quantity|num0 }} {{ r.listing.unit }}{% if r.listing.kind == 'sell' and r.listing.min_order > 1 %} · min {{ r.listing.min_order }}{% endif %} · {{ r.listing.delivery_days }} kun</div>
+  </div>
+</a>

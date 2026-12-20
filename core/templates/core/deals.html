@@ -1,0 +1,25 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Bitimlar{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Bozor</h1><p class="sub">Muzokaralar va bitimlar. Javobingizni kutayotganlar yuqorida</p></div>
+  <div class="seg"><a href="?show=open" class="{% if show == 'open' %}on{% endif %}">Ochiq</a><a href="?show=closed" class="{% if show != 'open' %}on{% endif %}">Yopilgan</a></div>
+</div>
+{% include "core/_market_tabs.html" with active="deals" %}
+<div class="card">
+  {% if rows %}
+  <div class="deal-list">
+    {% for r in rows|dictsortreversed:"turn" %}
+    <a class="deal-row {% if r.turn %}turn{% endif %}" href="{% url 'deal_room' r.d.pk %}">
+      <span class="mono dr-num">{{ r.d.number }}</span>
+      <span class="dr-main"><b>{{ r.d.title }}</b><span class="muted">{% if r.role == 'buyer' %}Sotuvchi{% else %}Xaridor{% endif %}: {{ r.other }}</span></span>
+      <span class="mono dr-terms">{{ r.d.quantity|num0 }} {{ r.d.unit }} × {{ r.d.unit_price|money }}</span>
+      <span class="dr-status">{% if r.turn %}<span class="tag red">Javobingiz kerak</span>{% elif r.new %}<span class="tag amber">Yangi xabar</span>{% else %}<span class="tag {% if r.d.status == 'completed' %}green{% endif %}">{{ r.d.get_status_display }}</span>{% endif %}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty"><i data-lucide="handshake"></i><h3>{% if show == 'open' %}Ochiq bitim yo'q{% else %}Yopilgan bitim yo'q{% endif %}</h3><p>Bozordan tovar toping va taklif yuboring</p></div>
+  {% endif %}
+</div>
+{% endblock %}

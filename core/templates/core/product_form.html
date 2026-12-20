@@ -1,4 +1,4 @@
-{% extends "core/app.html" %}{% load static %}
+{% extends "core/app.html" %}{% load static biz %}
 {% block title %}{% if obj %}Tahrirlash{% else %}Yangi mahsulot{% endif %}{% endblock %}
 {% block page %}
 <div class="page-head">
@@ -32,11 +32,31 @@
     <a class="btn btn-ghost" href="{% if next %}{{ next }}{% else %}{% url 'products' %}{% endif %}">Bekor qilish</a>
   </div>
 </form>
-<aside class="card card-pad" style="align-self:start">
+<div class="stack" style="align-self:start">
+{% if ai %}
+<aside class="card card-pad ai-box">
+  <div class="ai-box-head"><span class="ask-mark">B</span><b>Zaxira tahlili</b></div>
+  <p class="ai-box-text">{{ ai.text }}{% if ai.state == "low" or ai.state == "out" %} Yetkazish {{ current_business.lead_time_days }} kun, buyurtmani kechiktirmang.{% elif ai.state == "excess" %} ~{{ ai.excess_qty }} {{ obj.unit }} ortiqcha.{% endif %}</p>
+  {% if ai.sellers %}
+    <div class="ai-box-h">Bozorda {{ ai.sellers|length }} ta sotuvchi</div>
+    {% for r in ai.sellers|slice:":3" %}<a class="mh-offer" href="{% url 'listing_detail' r.listing.pk %}"><span>{{ r.name }}</span><span class="mono">{{ r.listing.price|money }} · {{ r.listing.delivery_days }} kun</span></a>{% endfor %}
+    <a class="btn btn-sm btn-primary mt-8" href="{% url 'market' %}?tab=sell&q={{ obj.name|urlencode }}">Narxlarni solishtirish</a>
+  {% elif ai.buyers %}
+    <div class="ai-box-h">{{ ai.buyers|length }} ta biznes sotib olmoqchi</div>
+    {% for r in ai.buyers|slice:":3" %}<a class="mh-offer" href="{% url 'listing_detail' r.listing.pk %}"><span>{{ r.name }}</span><span class="mono">{{ r.listing.quantity }} {{ r.listing.unit }} · {{ r.listing.price|money }}</span></a>{% endfor %}
+    <a class="btn btn-sm btn-primary mt-8" href="{% url 'listing_create' %}?product={{ obj.pk }}&qty={{ ai.excess_qty }}">Sotuvga chiqarish</a>
+  {% elif ai.state == "excess" or ai.state == "idle" %}
+    <a class="btn btn-sm btn-primary mt-8" href="{% url 'listing_create' %}?product={{ obj.pk }}&qty={{ ai.excess_qty }}">Ortiqchasini sotuvga chiqarish</a>
+  {% endif %}
+  {% if ai.cheaper %}<p class="ai-box-note"><i data-lucide="badge-percent"></i>{{ ai.cheaper.0.name }} buni {{ ai.cheaper.0.listing.price|money }} so'mdan sotmoqda — tannarxingizdan arzon</p>{% endif %}
+</aside>
+{% endif %}
+<aside class="card card-pad">
   <h2 class="card-title">Marja</h2>
   <p class="sec mt-8" style="font-size:13px">Sotish narxi va tannarx kiritilgach, har bir sotuvdan qancha foyda qolishi ko'rinadi.</p>
   <dl class="kv mt-16"><dt>Bir dona foyda</dt><dd id="m-abs">—</dd><dt>Marja</dt><dd id="m-pct">—</dd></dl>
 </aside>
+</div>
 </div>
 {% endblock %}
 {% block scripts %}
