@@ -82,9 +82,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav a {
   height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: var(--r);
-  color: var(--text-2); transition: background-color 140ms var(--ease), color 140ms var(--ease);
+  color: var(--text-2); transition: background-color 140ms var(--ease), color 140ms var(--ease), transform 120ms var(--ease);
 }
 .nav a:hover { background: var(--raised); color: var(--text); }
+.nav a [data-lucide], .nav a svg { transition: transform 160ms var(--ease), color 160ms var(--ease); }
+.nav a:hover svg { transform: translateX(2px); color: var(--text-2); }
+.nav a:active { transform: scale(0.98); }
 .nav a.on { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-sm); }
 .nav a.on [data-lucide] { color: var(--accent); }
 .nav a [data-lucide] { color: var(--muted); }
@@ -110,10 +113,31 @@ button, input, select, textarea { font: inherit; color: inherit; }
   height: 36px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   border-radius: var(--r); border: 1px solid var(--line-strong); background: var(--card); color: var(--text);
   font-weight: 500; cursor: pointer; white-space: nowrap;
-  transition: background-color 140ms var(--ease), border-color 140ms var(--ease), transform 120ms var(--ease);
+  position: relative;
+  transition: background-color 160ms var(--ease), border-color 160ms var(--ease), color 160ms var(--ease),
+              box-shadow 160ms var(--ease), transform 160ms var(--ease);
 }
-.btn:hover { background: var(--raised); }
-.btn:active { transform: scale(0.98); }
+.btn:hover { background: var(--raised); transform: translateY(-1px); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06); }
+.btn:active { transform: translateY(0) scale(0.97); box-shadow: none; transition-duration: 80ms; }
+.btn:focus-visible, .nav a:focus-visible, .suggest button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn-ghost:hover { box-shadow: none; }
+/* icons inside buttons hint where the click goes */
+.btn [data-lucide], .btn svg { transition: transform 160ms var(--ease); }
+.btn:hover [data-lucide="arrow-right"], .btn:hover .lucide-arrow-right,
+.btn:hover [data-lucide="chevron-right"], .btn:hover .lucide-chevron-right,
+.btn:hover [data-lucide="send"], .btn:hover .lucide-send { transform: translateX(2px); }
+.btn:hover [data-lucide="plus"], .btn:hover .lucide-plus { transform: rotate(90deg); }
+.btn:hover [data-lucide="download"], .btn:hover .lucide-download { transform: translateY(1px); }
+/* after a click the button shows it is working, so nobody clicks twice */
+.btn.is-loading { color: transparent !important; pointer-events: none; }
+.btn.is-loading > * { visibility: hidden; }
+.btn.is-loading::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid currentColor; border-color: var(--muted) var(--muted) var(--muted) transparent; animation: spin 700ms linear infinite;
+}
+.btn-primary.is-loading::after, .btn-accent.is-loading::after { border-color: #fff #fff #fff transparent; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .btn-primary { background: var(--ink); border-color: var(--ink); color: #fff; }
 .btn-primary:hover { background: var(--ink-hover); }
 .btn-accent { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -708,3 +732,13 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
   .hero h1.display { font-size: 48px; }
   .lp-section h2.display { font-size: 34px; }
 }
+
+/* ---------------- chat motion: new messages rise in, cards follow the text */
+.msg-user, .msg-ai { animation: rise 280ms var(--ease) both; }
+.msg-ai .ev { animation: rise 320ms var(--ease) both; animation-delay: 120ms; }
+.msg-ai .ev + .ev { animation-delay: 200ms; }
+.suggest button:hover { transform: translateY(-1px); }
+.suggest button:hover svg { transform: translateX(2px); }
+.suggest button svg { transition: transform 160ms var(--ease); }
+.composer .send:hover:not(:disabled) svg { transform: translateX(1px) rotate(-8deg); }
+.composer .send svg { transition: transform 160ms var(--ease); }

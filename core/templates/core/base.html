@@ -20,6 +20,15 @@
 <script>
   window.lucide && lucide.createIcons();
   setTimeout(() => document.querySelectorAll('.toast').forEach(t => t.remove()), 5000);
+  // Show a spinner on the button that sent a form, so the owner sees the click worked and does not click twice.
+  document.addEventListener('submit', (e) => {
+    const form = e.target;
+    if (e.defaultPrevented || form.target === '_blank' || form.hasAttribute('data-no-loading')) return;
+    const btn = e.submitter && e.submitter.classList.contains('btn') ? e.submitter : form.querySelector('button[type=submit].btn, button.btn:not([type])');
+    if (btn) btn.classList.add('is-loading');
+  });
+  // Coming back with the browser's Back button restores the page as it was: clear old spinners.
+  window.addEventListener('pageshow', () => document.querySelectorAll('.btn.is-loading').forEach(b => b.classList.remove('is-loading')));
 </script>
 {% block scripts %}{% endblock %}
 </body>

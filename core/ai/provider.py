@@ -121,7 +121,7 @@ class GeminiProvider:
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": self._contents(messages),
-            "generationConfig": {"maxOutputTokens": 1200},
+            "generationConfig": {"maxOutputTokens": 800},
         }
         if tools:
             body["tools"] = [{"functionDeclarations": [
@@ -261,7 +261,7 @@ class AnthropicProvider:
         return out
 
     def chat(self, system, messages, tools):
-        body = {"model": self.model, "max_tokens": 1200, "system": system, "messages": self._messages(messages)}
+        body = {"model": self.model, "max_tokens": 500, "system": system, "messages": self._messages(messages)}
         if tools:
             body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]}
                              for t in tools]
