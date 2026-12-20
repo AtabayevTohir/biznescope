@@ -338,3 +338,184 @@ class BootstrapTests(TestCase):
             self.assertEqual(self.client.get("/ops/bootstrap/style/").status_code, 404)
         finally:
             del os.environ["ALLOW_BOOTSTRAP"]
+
+
+# ---------------------------------------------------------------- AI layer (fake provider, no network)
+from unittest import mock
+
+from core.ai import agent as ai_agent
+from core.ai import notebook as ai_notebook
+from core.ai import provider as ai_provider
+from core.models import ChatMessage, PurchaseOrder
+from core.services import purchasing
+
+
+class FakeProvider:
+    """Calls one tool on the first turn, then answers from its result."""
+    name = "fake"
+
+    def __init__(self, calls):
+        self.calls = calls
+        self.turn = 0
+        self.seen = []
+
+    def chat(self, system, messages, tools):
+        self.seen.append(messages[-1])
+        self.turn += 1
+        if self.turn == 1 and self.calls:
+            return {"role": "assistant", "text": "", "tool_calls": self.calls, "raw": None}
+        last = messages[-1]
+        return {"role": "assistant", "text": f"Javob: {list(last.get('results', [{}])[0].get('result', {}).keys())[:2]}",
+                "tool_calls": []}
+
+
+class AgentTests(TestCase):
+    def setUp(self):
+        _, self.b = make_shop()
+        self.p = make_product(self.b, sku="XUDI", stock=4)
+        self.p.name = "Erkaklar xudisi"
+        self.p.save()
+        fill_history(self.b, self.p, 120, base=6)
+
+    def test_tool_loop_and_cards(self):
+        fake = FakeProvider([{"id": "c1", "name": "product_details", "args": {"query": "xudi"}}])
+        with mock.patch.object(ai_provider, "get_provider", return_value=fake):
+            msg = ai_agent.ask(self.b, "Xudi qachon tugaydi?")
+        self.assertEqual(msg.tools_used, ["product_details"])
+        self.assertEqual(msg.cards[0]["title"], "Erkaklar xudisi")
+        self.assertEqual(ChatMessage.objects.filter(business=self.b).count(), 2)
+        # the tool result was fed back to the model
+        self.assertEqual(fake.seen[-1]["role"], "tool")
+        self.assertTrue(fake.seen[-1]["results"][0]["result"]["found"])
+
+    def test_unknown_args_are_dropped(self):
+        data, _ = __import__("core.ai.tools", fromlist=["run"]).run(self.b, "get_overview", {"period": "7d", "evil": 1})
+        self.assertIn("revenue_som", data)
+
+    def test_fallback_without_key(self):
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": "", "AI_PROVIDER": "gemini"}):
+            msg = ai_agent.ask(self.b, "Bu oy qaysi mahsulot eng ko'p foyda keltirdi?")
+        self.assertTrue(msg.provider.startswith("offline"))
+        self.assertIn("Erkaklar xudisi", msg.content)
+
+    def test_agent_draft_is_only_a_draft(self):
+        fake = FakeProvider([{"id": "c1", "name": "draft_purchase_order",
+                              "args": {"items": [{"product": "xudi", "quantity": 40}]}}])
+        with mock.patch.object(ai_provider, "get_provider", return_value=fake):
+            ai_agent.ask(self.b, "Buyurtma tayyorla")
+        po = PurchaseOrder.objects.get(business=self.b)
+        self.assertEqual(po.status, "draft")
+        self.assertTrue(po.created_by_agent)
+        self.assertEqual(po.lines.get().quantity, 40)
+
+    def test_api_endpoint_and_limits(self):
+        self.client.login(username="shop", password="Parol12345!")
+        with mock.patch.dict("os.environ", {"GEMINI_API_KEY": ""}):
+            r = self.client.post(reverse("api_assistant"), {"message": "Prognoz qanday?"}, content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["offline"])
+        r = self.client.post(reverse("api_assistant"), {"message": ""}, content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post(reverse("api_assistant"), {"message": "x" * 2000}, content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.client.get(reverse("assistant")).status_code, 200)
+
+    def test_gemini_payload_shape(self):
+        prov = ai_provider.GeminiProvider.__new__(ai_provider.GeminiProvider)
+        contents = prov._contents([{"role": "user", "text": "salom"},
+                                   {"role": "assistant", "raw": {"role": "model", "parts": [{"functionCall": {"name": "x"}, "thoughtSignature": "sig"}]}},
+                                   {"role": "tool", "results": [{"id": "1", "name": "x", "result": {"a": 1}}]}])
+        self.assertEqual(contents[1]["parts"][0]["thoughtSignature"], "sig")  # signatures echoed back
+        self.assertEqual(contents[2]["parts"][0]["functionResponse"]["name"], "x")
+
+
+class NotebookTests(TestCase):
+    def setUp(self):
+        _, self.b = make_shop()
+        self.p = make_product(self.b, sku="HD", stock=10, price=229000)
+        self.p.name = "Erkaklar xudisi"
+        self.p.save()
+
+    def _fake(self, result):
+        class P:
+            name = "fake"
+            def extract_json(self, *a, **k):
+                return result
+        return P()
+
+    def test_extract_matches_and_computes_price(self):
+        jpeg = b"\xff\xd8\xff\xe0" + b"0" * 100
+        result = {"entries": [{"item": "xudi qora", "quantity": 3, "unit_price": 0, "line_total": 687000},
+                              {"item": "noma'lum narsa", "quantity": 1}], "unreadable_lines": 1}
+        with mock.patch.object(ai_provider, "get_provider", return_value=self._fake(result)):
+            d = ai_notebook.extract(self.b, jpeg)
+        self.assertEqual(d["rows"][0]["product_id"], self.p.id)
+        self.assertEqual(d["rows"][0]["unit_price"], "229000")
+        self.assertIsNone(d["rows"][1]["product_id"])
+        self.assertEqual(d["unreadable"], 1)
+
+    def test_rejects_non_images(self):
+        with self.assertRaises(ai_notebook.NotebookError):
+            ai_notebook.extract(self.b, b"%PDF-1.4 not an image")
+
+    def test_confirm_saves_only_checked_rows_and_reduces_stock(self):
+        self.client.login(username="shop", password="Parol12345!")
+        s = self.client.session
+        s["notebook_draft"] = {"rows": [{"item": "xudi", "quantity": 3, "unit_price": "229000", "date": str(today()),
+                                         "product_id": self.p.id, "confidence": 90},
+                                        {"item": "xudi", "quantity": 2, "unit_price": "229000", "date": str(today()),
+                                         "product_id": self.p.id, "confidence": 90}],
+                               "unreadable": 0, "page_date": str(today())}
+        s.save()
+        r = self.client.post(reverse("notebook_confirm"), {
+            "use_0": "on", "product_0": self.p.id, "qty_0": 3, "price_0": 229000, "date_0": str(today()),
+            "product_1": self.p.id, "qty_1": 2, "price_1": 229000, "date_1": str(today()), "reduce_stock": "on"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(Sale.objects.filter(business=self.b, source="photo").count(), 1)
+        self.p.refresh_from_db()
+        self.assertEqual(self.p.stock_quantity, 7)
+
+    def test_confirm_rejects_foreign_product(self):
+        _, other = make_shop("other")
+        foreign = make_product(other, sku="F")
+        self.client.login(username="shop", password="Parol12345!")
+        s = self.client.session
+        s["notebook_draft"] = {"rows": [{"item": "x", "quantity": 1, "unit_price": "1", "date": str(today()),
+                                         "product_id": foreign.id, "confidence": 90}], "unreadable": 0, "page_date": str(today())}
+        s.save()
+        self.client.post(reverse("notebook_confirm"), {"use_0": "on", "product_0": foreign.id, "qty_0": 1,
+                                                       "price_0": 1, "date_0": str(today())})
+        self.assertFalse(Sale.objects.filter(product=foreign).exists())
+
+
+class PurchaseOrderTests(TestCase):
+    def setUp(self):
+        _, self.b = make_shop()
+        self.p = make_product(self.b, sku="HD", stock=5)
+
+    def test_full_lifecycle_restocks(self):
+        po = purchasing.draft(self.b, items=[(self.p, 20, "test")])
+        with self.assertRaises(purchasing.POError):
+            purchasing.receive(po)  # cannot receive a draft
+        purchasing.approve(po)
+        purchasing.mark_sent(po)
+        purchasing.receive(po)
+        self.p.refresh_from_db()
+        self.assertEqual(self.p.stock_quantity, 25)
+        self.assertEqual(po.status, "received")
+
+    def test_views_and_isolation(self):
+        po = purchasing.draft(self.b, items=[(self.p, 10, "")])
+        _, other = make_shop("other")
+        self.client.login(username="other", password="Parol12345!")
+        self.assertEqual(self.client.get(reverse("po_detail", args=[po.pk])).status_code, 404)
+        self.client.logout()
+        self.client.login(username="shop", password="Parol12345!")
+        self.assertEqual(self.client.get(reverse("po_detail", args=[po.pk])).status_code, 200)
+        self.client.post(reverse("po_detail", args=[po.pk]), {"action": "save", f"qty_{po.lines.get().pk}": "12", "supplier": ""})
+        self.assertEqual(po.lines.get().quantity, 12)
+        self.client.post(reverse("po_detail", args=[po.pk]), {"action": "approve"})
+        po.refresh_from_db()
+        self.assertEqual(po.status, "approved")
+        self.assertEqual(self.client.get(reverse("po_list")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("notebook")).status_code, 200)

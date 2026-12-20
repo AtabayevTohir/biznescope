@@ -1,0 +1,105 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Daftar rasmi{% endblock %}
+{% block page %}
+{% if not draft %}
+<section class="nb-hero">
+  <div>
+    <h1>Daftaringizni raqamga aylantiring</h1>
+    <p class="lead">Savdo daftaringiz sahifasini suratga oling. AI qo'lyozmani o'qiydi, har bir qatorni mahsulotingizga moslaydi va siz tekshirgandan keyin saqlaydi. Prognoz va tavsiyalar darhol yangilanadi.</p>
+    <div class="nb-steps">
+      <div><span class="n">01</span><span><b>Suratga oling</b>Sahifa to'liq va yorug' bo'lsin. O'zbek (lotin, kirill) yoki rus tilida bo'lishi mumkin</span></div>
+      <div><span class="n">02</span><span><b>Tekshiring</b>Har bir qator yonida AI qanday o'qigani va moslik darajasi ko'rinadi</span></div>
+      <div><span class="n">03</span><span><b>Saqlang</b>Faqat siz belgilagan qatorlar savdo sifatida yoziladi</span></div>
+    </div>
+    <p class="muted mt-24" style="font-size:12px; display:flex; gap:8px; align-items:center"><i data-lucide="shield-check"></i>Rasm saqlanmaydi: u bir marta o'qiladi va o'chiriladi</p>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" id="nb-form">{% csrf_token %}
+    <label class="paper" id="paper">
+      <div class="holes"><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="hand"><span class="d">19-dekabr</span></div>
+      <div class="hand">Xudi qora L — 3 ta <span class="t">687 000</span></div>
+      <div class="hand">Futbolka oq M — 5 ta <span class="t">445 000</span></div>
+      <div class="hand faded">Kardigan kulrang — 2 <span class="t">438 000</span></div>
+      <div class="hand faded">Jinsi 32 — 1 ta <span class="t">249 000</span></div>
+      <div class="hand faded" style="opacity:.3">Kepka — 1 <span class="t">69 000</span></div>
+      <div class="drop-cta">
+        <i data-lucide="camera" style="width:22px;height:22px;color:var(--text-2)"></i>
+        <b>Daftar sahifasini yuklang</b>
+        <span>JPG, PNG, WEBP yoki HEIC · 4 MB gacha</span>
+        <span class="btn btn-primary" style="margin-top:4px">Rasm tanlash</span>
+      </div>
+      <input type="file" name="photo" id="photo" accept="image/*" capture="environment">
+      <div class="busy-overlay" id="busy"><div><span class="thinking"><span class="live"></span></span>Qo'lyozma o'qilmoqda, 10–20 soniya…</div></div>
+    </label>
+    {% if not ai_ready %}<div class="notice warn mt-16"><i data-lucide="key-round"></i><div><b>AI kaliti ulanmagan.</b> Rasmni o'qish uchun Vercel sozlamalarida <span class="mono">GEMINI_API_KEY</span> qo'shilishi kerak.</div></div>{% endif %}
+  </form>
+</section>
+{% else %}
+<div class="page-head">
+  <div><h1>Daftardan o'qilgan savdolar</h1><p class="sub">{{ rows|length }} qator topildi{% if draft.unreadable %} · {{ draft.unreadable }} qator o'qib bo'lmadi{% endif %}. Har birini tekshiring: mahsulot, miqdor va narxni o'zgartirishingiz mumkin</p></div>
+  <form method="post" action="{% url 'notebook_discard' %}" class="head-actions">{% csrf_token %}<button class="btn btn-ghost"><i data-lucide="x"></i>Bekor qilish</button></form>
+</div>
+<form method="post" action="{% url 'notebook_confirm' %}" id="confirm">{% csrf_token %}
+  <div class="card">
+    <div class="table-wrap"><table class="t">
+      <thead><tr><th style="width:36px"></th><th>Daftarda yozilgani</th><th>Mahsulot</th><th>Moslik</th><th class="r">Miqdor</th><th class="r">Narx</th><th class="r">Jami</th><th>Sana</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="nb-row">
+          <td><input type="checkbox" class="check" name="use_{{ r.i }}" {% if r.product %}checked{% endif %} aria-label="Saqlash"></td>
+          <td><span class="read-as">{{ r.item }}</span></td>
+          <td style="min-width:220px"><select class="input select input-sm" name="product_{{ r.i }}">
+            <option value="">— tanlang —</option>
+            {% for p in products %}<option value="{{ p.pk }}" data-price="{{ p.selling_price|css }}" {% if r.product and r.product.pk == p.pk %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+          </select></td>
+          <td><span class="conf"><span class="dot {% if r.confidence >= 80 %}hi{% elif r.confidence >= 50 %}mid{% else %}lo{% endif %}"></span>{{ r.confidence }}%</span></td>
+          <td class="r"><input class="input input-sm mono" style="width:80px; text-align:right" type="number" min="1" max="100000" name="qty_{{ r.i }}" value="{{ r.quantity }}"></td>
+          <td class="r"><input class="input input-sm mono" style="width:120px; text-align:right" type="number" min="0" step="1" name="price_{{ r.i }}" value="{{ r.unit_price|floatformat:0|cut:',' }}"></td>
+          <td class="r mono line-total">—</td>
+          <td><input class="input input-sm mono" style="width:150px" type="date" name="date_{{ r.i }}" value="{{ r.date }}"></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  <div class="savebar">
+    <div class="sum"><b id="sum-total">0</b> so'm · <span id="sum-rows">0</span> qator tanlandi</div>
+    <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap">
+      <label><input type="checkbox" class="check" name="reduce_stock" checked>Ombor qoldig'idan ayirish</label>
+      <button class="btn btn-accent" type="submit"><i data-lucide="check"></i>Savdolarni saqlash</button>
+    </div>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const paper=document.getElementById('paper');
+  if(paper){
+    const input=document.getElementById('photo'), form=document.getElementById('nb-form'), busy=document.getElementById('busy');
+    function go(){ if(input.files && input.files[0]){ if(input.files[0].size>4*1024*1024){ alert('Rasm 4 MB dan katta'); return; } busy.classList.add('on'); form.submit(); } }
+    input.addEventListener('change',go);
+    ['dragenter','dragover'].forEach(ev=>paper.addEventListener(ev,e=>{e.preventDefault(); paper.classList.add('over');}));
+    ['dragleave','drop'].forEach(ev=>paper.addEventListener(ev,e=>{e.preventDefault(); paper.classList.remove('over');}));
+    paper.addEventListener('drop',e=>{ input.files=e.dataTransfer.files; go(); });
+  }
+  const confirm=document.getElementById('confirm');
+  if(confirm){
+    const sp=n=>Math.round(n).toLocaleString('ru-RU').replace(/,/g,' ');
+    function recalc(){ let total=0, n=0;
+      confirm.querySelectorAll('tr.nb-row').forEach(tr=>{
+        const use=tr.querySelector('input[type=checkbox]').checked, q=+tr.querySelector('[name^=qty_]').value||0, p=+tr.querySelector('[name^=price_]').value||0;
+        tr.querySelector('.line-total').textContent=sp(q*p); tr.style.opacity=use?1:.45; if(use){ total+=q*p; n++; } });
+      document.getElementById('sum-total').textContent=sp(total); document.getElementById('sum-rows').textContent=n; }
+    confirm.addEventListener('input',recalc); confirm.addEventListener('change',e=>{
+      if(e.target.matches('select[name^=product_]')){ const tr=e.target.closest('tr'), price=tr.querySelector('[name^=price_]'), opt=e.target.selectedOptions[0];
+        if(opt && opt.dataset.price && !(+price.value)) price.value=Math.round(+opt.dataset.price);
+        if(e.target.value) tr.querySelector('input[type=checkbox]').checked=true; }
+      recalc(); });
+    recalc();
+  }
+})();
+</script>
+{% endblock %}

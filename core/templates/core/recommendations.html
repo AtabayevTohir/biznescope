@@ -3,7 +3,8 @@
 {% block page %}
 <div class="page-head">
   <div><h1>Tavsiyalar</h1><p class="sub">Har bir tavsiya hisoblangan ko'rsatkichdan kelib chiqadi. Xavf ostidagi summa: <span class="mono">{{ impact|money }}</span> so'm</p></div>
-  <form method="post" class="head-actions">{% csrf_token %}<button class="btn" type="submit"><i data-lucide="refresh-cw"></i>Qayta tahlil</button><button class="btn" type="button" onclick="window.print()"><i data-lucide="printer"></i>Buyurtma varaqasi</button></form>
+  <form method="post" class="head-actions">{% csrf_token %}<button class="btn" type="submit"><i data-lucide="refresh-cw"></i>Qayta tahlil</button><button class="btn" type="button" onclick="window.print()"><i data-lucide="printer"></i>Chop etish</button>
+    {% if po %}<button class="btn btn-primary" type="submit" formaction="{% url 'po_create' %}"><i data-lucide="truck"></i>Buyurtma qoralamasi</button>{% endif %}</form>
 </div>
 
 <div class="chips no-print" style="margin-bottom:16px">

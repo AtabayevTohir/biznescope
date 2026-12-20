@@ -5,6 +5,7 @@
   <a class="brand" style="padding:0" href="/"><span class="brand-mark">B</span><span class="brand-name">BIZNESCOPE</span></a>
   <nav class="links">
     <a class="hide-sm" href="#qanday">Qanday ishlaydi</a>
+    <a class="hide-sm" href="#yordamchi">Yordamchi</a>
     <a class="hide-sm" href="#farq">Farqi</a>
     <a class="hide-sm" href="#narx">Narx</a>
     {% if user.is_authenticated %}<a class="btn btn-primary btn-sm" href="{% url 'dashboard' %}">Dashboard</a>
@@ -14,7 +15,7 @@
 
 <section class="hero">
   <div>
-    <h1>Do'koningiz nimani qancha buyurtma qilishini biladi</h1>
+    <h1 class="display">Do'koningiz nimani qancha buyurtma qilishini biladi</h1>
     <p class="lead">Savdoni telefon kamerasi bilan yozing. BIZNESCOPE keyingi oy talabini hisoblaydi va har kuni aytadi: nimani buyurtma qilish, nimani chegirmaga qo'yish, qaysi mahsulot pulni muzlatib turibdi.</p>
     <div class="cta">
       <a class="btn btn-primary btn-lg" href="{% url 'register' %}">Bepul boshlash</a>
@@ -50,7 +51,7 @@
 </section>
 
 <section class="lp-section" id="qanday">
-  <h2>Uch qadam: yozing, tahlil qiling, qaror qiling</h2>
+  <h2 class="display">Uch qadam: yozing, tahlil qiling, qaror qiling</h2>
   <p class="lead">Kichik do'konlarning ko'pchiligi hali daftar yoki Excelda ishlaydi. Shuning uchun boshlash uchun hech qanday qo'shimcha jihoz kerak emas.</p>
   <div class="steps">
     <div class="card step"><span class="n">01</span><h3>Savdoni yozing</h3><p>Telefon kamerasi yoki arzon USB skaner bilan barkodni o'qiting. Eski savdolarni Excel/CSV orqali yuklang.</p><span class="tag when">Bugun</span></div>
@@ -59,8 +60,27 @@
   </div>
 </section>
 
+<section class="lp-section" id="yordamchi">
+  <h2 class="display">Savol bering. Javob raqam bilan keladi</h2>
+  <p class="lead">Yordamchi sizning savdo, qoldiq va prognozingizni o'qiydi, keyin aniq harakat taklif qiladi. Daftar sahifasini suratga olsangiz, qo'lyozmani savdoga aylantiradi. Buyurtma qoralamasini tayyorlaydi, lekin yuborishni faqat siz tasdiqlaysiz.</p>
+  <div class="chat-demo">
+    <div class="stack" style="gap:14px">
+      <div class="bubble-u">Keyingi oyga nimalarni buyurtma qilay?</div>
+      <div class="msg-ai"><div class="who"><span class="mark">B</span>Yordamchi</div>
+        <div class="txt"><p>Prognozga ko'ra ikkita mahsulot tez tugaydi: <b>Erkaklar xudisi</b> 2 kunga, <b>Sport kostyumi</b> 5 kunga yetadi. Kepkani esa to'xtating, zaxira bir yilga yetadi.</p><p>Qoralama tayyorlaymi?</p></div></div>
+    </div>
+    <div class="ev ev-po" aria-hidden="true">
+      <div class="receipt"><div class="rc-head" style="text-align:left"><div class="rc-title">PO-00001 · Qoralama</div><div class="rc-sub">Urganch Tekstil</div></div>
+        <div class="rc-row"><span class="rc-name">Erkaklar xudisi</span><span>145</span></div>
+        <div class="rc-row"><span class="rc-name">Sport kostyumi</span><span>61</span></div>
+        <div class="rc-total"><span>TANNARX</span><span>27 960 000 so'm</span></div></div>
+      <div class="po-side"><p>Hech narsa yuborilmagan. Miqdorlarni tekshiring va o'zingiz tasdiqlang.</p><span class="btn btn-primary">Ko'rib chiqish va tasdiqlash</span></div>
+    </div>
+  </div>
+</section>
+
 <section class="lp-section" id="farq">
-  <h2>Kassa dasturi yozadi. BIZNESCOPE maslahat beradi</h2>
+  <h2 class="display">Kassa dasturi yozadi. BIZNESCOPE maslahat beradi</h2>
   <p class="lead">Kassa tizimlari nima sotilganini qayd qiladi. Biz shu ma'lumotdan keyingi qadamni hisoblaymiz va kassa sotib olishga hali tayyor bo'lmagan kichik do'konlarga xizmat qilamiz.</p>
   <div class="card compare table-wrap">
     <table class="t">
@@ -78,7 +98,7 @@
 </section>
 
 <section class="lp-section" id="narx">
-  <h2>Narx</h2>
+  <h2 class="display">Narx</h2>
   <p class="lead">Bepul boshlang. Prognoz va tavsiyalar foyda keltirgandagina to'lang.</p>
   <div class="grid g-2 mt-24" style="max-width:760px">
     {% for p in plans %}

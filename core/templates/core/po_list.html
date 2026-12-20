@@ -1,0 +1,31 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Buyurtmalar{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Buyurtmalar</h1><p class="sub">Yetkazib beruvchilarga buyurtmalar. Qoralamani yordamchi yoki siz yaratadi, tasdiqlash faqat sizda</p></div>
+  <form method="post" action="{% url 'po_create' %}" class="head-actions">{% csrf_token %}
+    <a class="btn" href="{% url 'assistant' %}?q=Buyurtma%20tayyorla"><i data-lucide="messages-square"></i>Yordamchidan so'rash</a>
+    <button class="btn btn-primary"><i data-lucide="plus"></i>Tavsiyalardan qoralama</button></form>
+</div>
+<div class="card">
+  {% if orders %}
+  <div class="table-wrap"><table class="t">
+    <thead><tr><th>Raqam</th><th>Sana</th><th>Yetkazib beruvchi</th><th class="r">Mahsulot</th><th class="r">Birlik</th><th class="r">Tannarx</th><th>Holat</th><th></th></tr></thead>
+    <tbody>{% for po in orders %}
+      <tr class="clickable" onclick="location.href='{% url 'po_detail' po.pk %}'">
+        <td class="mono">{{ po.number }}</td>
+        <td class="mono sec">{{ po.created_at|date:"d.m.Y" }}</td>
+        <td>{{ po.supplier.display_name|default:"—" }}</td>
+        <td class="r mono">{{ po.lines.all|length }}</td>
+        <td class="r mono">{{ po.total_units|num0 }}</td>
+        <td class="r mono">{{ po.total_cost|money }}</td>
+        <td><span class="tag {% if po.status == 'received' %}green{% elif po.status == 'draft' %}amber{% elif po.status == 'cancelled' %}{% endif %}">{{ po.get_status_display }}</span></td>
+        <td class="r">{% if po.created_by_agent %}<span class="agent-badge"><i data-lucide="messages-square"></i>yordamchi</span>{% endif %}</td>
+      </tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="empty"><i data-lucide="truck"></i><h3>Hali buyurtma yo'q</h3><p>Prognoz asosidagi tavsiyalardan qoralama yarating yoki yordamchidan "Buyurtma tayyorla" deb so'rang</p></div>
+  {% endif %}
+</div>
+{% endblock %}

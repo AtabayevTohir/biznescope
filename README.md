@@ -26,7 +26,7 @@ Open http://127.0.0.1:8000
 
 > **Run `seed_demo` again on the morning of the demo.** The data is generated relative to *today*, so "Bugun" (today), "7 kun" (7 days) and the stock runways stay current. It wipes and recreates only the two demo users.
 
-Tests: `python manage.py test core` (31 tests: security, stock logic, owner isolation, CSV formats, forecast leakage, recommendations, k-anonymity, contact privacy).
+Tests: `python manage.py test core` (45 tests: AI agent with a fake provider, notebook import, purchase orders, security, stock logic, owner isolation, CSV formats, forecast leakage, recommendations, k-anonymity, contact privacy).
 
 ### Phone camera scanning
 Browsers only allow the camera on `localhost` or HTTPS. Two options:
@@ -117,7 +117,34 @@ core/static/core/             app.css, charts.js, vendor/ (Chart.js, lucide, htm
 - **What if a product just launched?** Under 14 days of history it is labelled "not enough data", and no reorder is suggested from it.
 - **Why not deep learning?** Small shops have short, sparse series. Simple models backtested honestly beat complex ones here, and they can be explained to an owner.
 
-## 7. Deployment (Vercel + Neon)
+## 7. AI agent (Yordamchi), notebook photos, purchase orders
+
+**Yordamchi** (`/yordamchi/`): the owner asks in Uzbek, Russian or English, and the model answers by calling 9 tools built on the app's own engines: overview, top products, product details + forecast, forecast summary, recommendations, explain sales change, peer comparison, suppliers, draft purchase order. Answers come with evidence cards (numbers, sources, links). The model may only state numbers that came from a tool.
+
+**Daftar rasmi** (`/daftar/`): upload a photo of a handwritten sales notebook. The vision model returns structured lines (item, quantity, price, total), each line is fuzzy-matched to a product with a confidence score, and the owner edits and confirms before anything is saved. Photos are never stored.
+
+**Buyurtmalar** (`/buyurtmalar/`): purchase orders go draft → approved → sent → received. The assistant or the recommendations page can create a **draft**; only the owner approves it. The owner sends it to the supplier with one click (copy text or Telegram share), and receiving it adds the stock automatically.
+
+### Setup
+| Variable | Value |
+|---|---|
+| `GEMINI_API_KEY` | free key from aistudio.google.com |
+| `GEMINI_MODEL` | optional, default `gemini-flash-latest` |
+| `AI_PROVIDER` | `gemini` (default) or `openai_compat` for Grok / other OpenAI-compatible APIs (`AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`, default `https://api.x.ai/v1`) |
+
+Without a key, the assistant still answers the quick questions through a deterministic path ("tayyor tahlil rejimi"), so the demo keeps working if the API is down or the venue Wi-Fi drops. Photo reading needs a key.
+
+### Agent guardrails
+- Tools are scoped to the signed-in shop: no raw SQL, no cross-shop access. Unknown tool arguments are dropped.
+- Only one tool writes, and it creates a **draft**. Approve, send and receive are buttons the owner presses.
+- The system prompt treats tool data (product names, notes) as data, not instructions, which mitigates prompt injection through product names.
+- At most 5 tool rounds per question, 40 questions per shop per hour, 1000 characters per question.
+- Model output is HTML-escaped before rendering; only **bold** and bullets are converted.
+- API keys live only in server environment variables; the browser never sees them (CSP still allows only same-origin requests).
+- Notebook uploads: 4 MB limit, image type checked from file bytes (JPEG/PNG/WEBP/HEIC), product ids re-validated against the shop on confirm.
+- Free-tier Gemini data may be used by Google to improve its products: fine for demo data, but use a paid tier for real shops.
+
+## 8. Deployment (Vercel + Neon)
 
 - **Database:** Neon Postgres (Frankfurt, pooled endpoint). Django reads `DATABASE_URL`; server-side cursors are disabled for PgBouncer, and connections aren't kept between requests.
 - **App:** Vercel Django preset, functions in `fra1` (next to the database), 300 s timeout. WhiteNoise serves static files straight from the app.
@@ -125,7 +152,7 @@ core/static/core/             app.css, charts.js, vendor/ (Chart.js, lucide, htm
 - **First deploy:** open `/ops/setup/`, enter the setup token, click **Migrate**, then **Seed demo data**. Afterwards **delete `SETUP_TOKEN`** in Vercel and redeploy: the endpoint then returns 404.
 - **Local development** still uses SQLite with no env vars: `python manage.py runserver`.
 
-## 8. Security review: findings and fixes
+## 9. Security review: findings and fixes
 
 | # | Finding | Risk | Fix |
 |---|---|---|---|
@@ -150,7 +177,7 @@ core/static/core/             app.css, charts.js, vendor/ (Chart.js, lucide, htm
 
 Still open (accepted for the hackathon): the demo accounts are public, so anyone can change demo data (re-seed from `/ops/setup/` or run `seed_demo`); registration has no CAPTCHA; inline scripts still need `'unsafe-inline'` in the CSP.
 
-## 9. Known limits (MVP)
+## 10. Known limits (MVP)
 
 - One user per business; no staff roles yet.
 - Fiscal receipts / online cash-register integration are out of scope (phase 3).

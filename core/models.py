@@ -93,7 +93,8 @@ class Product(Timestamped):
 
 class Sale(Timestamped):
     """One line of a receipt. Lines sharing order_ref belong to one customer order."""
-    SOURCE_CHOICES = [("manual", "Qo'lda"), ("scan", "Skaner"), ("csv", "CSV import"), ("demo", "Demo")]
+    SOURCE_CHOICES = [("manual", "Qo'lda"), ("scan", "Skaner"), ("csv", "CSV import"), ("photo", "Daftar rasmi"),
+                      ("demo", "Demo")]
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="sales")
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="sales")
     date = models.DateField("Sana", db_index=True)
@@ -255,3 +256,59 @@ class LoginAttempt(models.Model):
     username = models.CharField(max_length=150, db_index=True)
     ip = models.CharField(max_length=64, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class ChatMessage(models.Model):
+    """One turn of the shop assistant conversation. `cards` holds structured evidence the UI renders."""
+    ROLE_CHOICES = [("user", "Foydalanuvchi"), ("assistant", "Yordamchi")]
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="chat_messages")
+    role = models.CharField(max_length=10, choices=ROLE_CHOICES)
+    content = models.TextField()
+    cards = models.JSONField(default=list, blank=True)
+    tools_used = models.JSONField(default=list, blank=True)
+    provider = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+
+class PurchaseOrder(Timestamped):
+    STATUS_CHOICES = [("draft", "Qoralama"), ("approved", "Tasdiqlangan"), ("sent", "Yuborilgan"),
+                      ("received", "Qabul qilingan"), ("cancelled", "Bekor qilingan")]
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="purchase_orders")
+    supplier = models.ForeignKey(PartnerProfile, on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name="purchase_orders")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="draft")
+    note = models.CharField("Izoh", max_length=300, blank=True)
+    created_by_agent = models.BooleanField(default=False)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    received_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def number(self):
+        return f"PO-{self.pk:05d}"
+
+    @property
+    def total_cost(self):
+        return sum((l.quantity * l.unit_cost for l in self.lines.all()), Decimal(0))
+
+    @property
+    def total_units(self):
+        return sum(l.quantity for l in self.lines.all())
+
+
+class PurchaseOrderLine(models.Model):
+    order = models.ForeignKey(PurchaseOrder, on_delete=models.CASCADE, related_name="lines")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE)
+    quantity = models.PositiveIntegerField(validators=[MinValueValidator(1), MaxValueValidator(1_000_000)])
+    unit_cost = models.DecimalField(max_digits=14, decimal_places=2)
+    reason = models.CharField(max_length=200, blank=True)
+
+    @property
+    def line_total(self):
+        return self.quantity * self.unit_cost

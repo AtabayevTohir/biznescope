@@ -1,0 +1,129 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Yordamchi{% endblock %}
+{% block main %}
+<div class="asst {% if not history %}is-empty{% endif %}" id="asst">
+  <div class="asst-bar">
+    <div class="ttl"><i data-lucide="messages-square"></i>Yordamchi
+      {% if not ai_ready %}<span class="tag amber" title="GEMINI_API_KEY sozlanmagan">Tayyor tahlil rejimi</span>{% endif %}</div>
+    <div style="display:flex; gap:12px; align-items:center">
+      <span class="meta hide-sm">ma'lumot {{ last_sale|uzdate:"short" }} gacha</span>
+      <form method="post" action="{% url 'assistant_clear' %}" id="clear-form" class="{% if not history %}hide{% endif %}">{% csrf_token %}
+        <button class="btn btn-sm btn-ghost" type="submit"><i data-lucide="rotate-ccw"></i>Yangi suhbat</button></form>
+    </div>
+  </div>
+
+  <div class="asst-scroll" id="scroll">
+    <div class="asst-col">
+      <section class="asst-hero {% if history %}hide{% endif %}" id="hero">
+        <div class="kicker"><span class="dot green"></span>{{ current_business.name }} · {{ current_business.get_business_type_display }}</div>
+        <h1>Do'koningizdan so'rang, raqam bilan javob oling</h1>
+        <p>Yordamchi sizning savdo, qoldiq va prognoz ma'lumotlaringizni o'qiydi, keyin aniq harakat taklif qiladi. Buyurtma qoralamasini tayyorlay oladi, lekin uni faqat siz tasdiqlaysiz.</p>
+      </section>
+      <div class="thread" id="thread"></div>
+    </div>
+  </div>
+
+  <div class="dock">
+    <div class="asst-col">
+      <form class="composer" id="composer" autocomplete="off">
+        <textarea id="q" rows="1" maxlength="1000" placeholder="Masalan: kardigan qachon tugaydi?">{{ prefill }}</textarea>
+        <div class="row">
+          <div class="hint"><a href="{% url 'notebook' %}" class="btn btn-sm btn-ghost"><i data-lucide="notebook-pen"></i>Daftar rasmi</a><span class="hide-sm"><span class="kbd">Enter</span> yuborish · <span class="kbd">Shift</span>+<span class="kbd">Enter</span> yangi qator</span></div>
+          <button class="send" id="send" type="submit" aria-label="Yuborish" disabled><i data-lucide="arrow-up"></i></button>
+        </div>
+      </form>
+      <div class="suggest {% if history %}hide{% endif %}" id="suggest" style="margin:12px 0 0">
+        {% for s in suggestions %}
+        <button type="button" data-intent="{{ s.id }}" data-text="{{ s.text }}">
+          <span class="lbl">{% cycle "Foyda" "Buyurtma" "Tahlil" "Reyting" %}</span><span class="q">{{ s.text }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      <div class="grounds-after"><span><b>{{ product_count }}</b> mahsulot</span><span><b>{{ sale_count|num0 }}</b> savdo qatori</span><span><b>30</b> kunlik prognoz</span><span><b>{{ rec_count }}</b> ochiq tavsiya</span></div>
+    </div>
+  </div>
+</div>
+{% csrf_token %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const csrf=document.querySelector('[name=csrfmiddlewaretoken]').value;
+  const history={{ history|json_safe }};
+  const thread=$('thread'), q=$('q'), send=$('send'), scroll=$('scroll');
+  let busy=false;
+
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const sp=n=>Math.round(Number(n)||0).toLocaleString('ru-RU').replace(/,/g,' ');
+  function compact(n){ n=Number(n)||0; const a=Math.abs(n), s=n<0?'−':'';
+    if(a>=1e9) return s+(a/1e9).toFixed(2).replace('.',',')+' mlrd';
+    if(a>=1e6) return s+(a/1e6).toFixed(1).replace('.',',')+' mln';
+    if(a>=1e4) return s+Math.round(a/1e3)+' ming'; return s+sp(a); }
+  function fmt(v,f){ if(v==null) return '—';
+    if(f==='som') return compact(v)+'<small style="font-size:12px;color:var(--muted);margin-left:3px">so\'m</small>';
+    if(f==='pct') return String(v).replace('.',',')+'%';
+    if(f==='delta') return `<span class="${v>=0?'pos':'neg'}">${v>=0?'+':'−'}${compact(Math.abs(v))}</span>`;
+    return sp(v); }
+  // Safe mini-markdown: escape first, then **bold**, "- " bullets, paragraphs.
+  function md(t){
+    const blocks=esc(t).split(/\n{2,}/);
+    return blocks.map(b=>{ const lines=b.split('\n');
+      if(lines.every(l=>/^\s*[-•]\s+/.test(l))) return '<ul>'+lines.map(l=>'<li>'+l.replace(/^\s*[-•]\s+/,'')+'</li>').join('')+'</ul>';
+      return '<p>'+lines.join('<br>')+'</p>'; }).join('').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+  }
+  function runway(d){ if(d==null) return ''; const c=d<7?'short':d<14?'near':d>120?'long':'ok';
+    return `<span class="runway ${c}"><span class="rw-text">${Math.round(d)} kun qoldi</span><span class="rw-track"><span style="width:${Math.max(4,Math.min(100,d/60*100))}%"></span></span></span>`; }
+  function foot(c){ return `<div class="ev-foot"><span>Manba: ${esc(c.source||'')}</span>${c.link?`<a href="${esc(c.link)}">Ochish<i data-lucide="arrow-up-right"></i></a>`:''}</div>`; }
+  function card(c){
+    if(c.type==='stats') return `<div class="ev"><div class="ev-head"><h4>${esc(c.title)}</h4>${runway(c.runway)}</div><div class="ev-body"><div class="ev-stats">${
+      c.items.map(i=>`<div><div class="l">${esc(i.label)}</div><div class="v">${fmt(i.value,i.fmt)}</div>${i.change!=null?`<div class="s ${i.change>=0?'pos':'neg'}">${i.change>=0?'+':''}${String(i.change).replace('.',',')}%</div>`:(i.sub?`<div class="s">${esc(i.sub)}</div>`:'')}</div>`).join('')}</div></div>${foot(c)}</div>`;
+    if(c.type==='ranked') return `<div class="ev"><div class="ev-head"><h4>${esc(c.title)}</h4></div><div class="ev-body">${
+      c.headline?`<div class="ev-headline">${fmt(c.headline.value,c.headline.fmt)}</div><span class="s">${esc(c.headline.sub||'')}</span>`:''}<div class="rank-list">${
+      c.rows.map(r=>`<div class="rank-row"><span class="name">${esc(r.name)}</span><span class="val">${fmt(r.value,r.fmt)}</span><div class="bar"><span style="width:${Math.max(2,Math.min(100,r.pct||0)).toFixed(1)}%"></span></div></div>`).join('')||'<span class="muted">Ma\'lumot yo\'q</span>'}</div></div>${foot(c)}</div>`;
+    if(c.type==='recs') return `<div class="ev"><div class="ev-head"><h4>${esc(c.title)}</h4></div><div class="ev-body"><div class="ev-recs">${
+      c.rows.map(r=>`<div><span class="dot p${r.priority}"></span><b>${esc(r.title)}</b><span>${esc(r.action||'')}</span></div>`).join('')||'<span class="muted">Ochiq tavsiya yo\'q</span>'}</div></div>${foot(c)}</div>`;
+    if(c.type==='benchmark') return `<div class="ev"><div class="ev-head"><h4>${esc(c.title)}</h4>${c.synthetic?'<span class="tag amber">sintetik demo</span>':''}</div><div class="ev-body"><div class="rank-list">${
+      c.rows.map(r=>`<div class="rank-row"><span class="name">${esc(r.name)}</span><span class="val">${Math.round(r.pct)}-persentil</span><div class="bar"><span style="width:${Math.max(2,r.pct).toFixed(1)}%"></span></div></div>`).join('')}</div></div>${foot(c)}</div>`;
+    if(c.type==='partners') return `<div class="ev"><div class="ev-head"><h4>${esc(c.title)}</h4></div><div class="ev-body"><div class="ev-recs">${
+      c.rows.map(r=>`<div><span class="dot ${r.connected?'green':''}"></span><b>${esc(r.name)} <span class="mono muted" style="font-size:12px">${r.pct}%</span></b><span>${esc(r.sub)}${r.connected?' · kontakt ochiq':''}</span></div>`).join('')||'<span class="muted">Mos hamkor topilmadi</span>'}</div></div>${foot(c)}</div>`;
+    if(c.type==='po') return `<div class="ev ev-po"><div class="receipt"><div class="rc-head" style="text-align:left"><div class="rc-title">${esc(c.number)} · ${esc(c.status)}</div><div class="rc-sub">${c.supplier?esc(c.supplier):'yetkazib beruvchi tanlanmagan'}</div></div>${
+      c.lines.map(l=>`<div class="rc-row"><span class="rc-name">${esc(l.name)}</span><span>${sp(l.qty)}</span></div>`).join('')}<div class="rc-total"><span>TANNARX</span><span>${sp(c.total)} so'm</span></div></div>
+      <div class="po-side"><p>Bu qoralama. Hech narsa yuborilmagan va to'lanmagan. Miqdorlarni tekshiring, yetkazib beruvchini tanlang va o'zingiz tasdiqlang.</p><a class="btn btn-primary" href="${esc(c.link)}">Ko'rib chiqish va tasdiqlash</a></div></div>`;
+    return '';
+  }
+  function addUser(text){ const d=document.createElement('div'); d.className='msg-user'; d.textContent=text; thread.appendChild(d); }
+  function addAI(m){
+    const d=document.createElement('div'); d.className='msg-ai';
+    d.innerHTML=`<div class="who"><span class="mark">B</span>Yordamchi${m.offline?` · <span title="${esc(m.note)}">tayyor tahlil</span>`:''}</div><div class="txt">${md(m.content)}</div>${(m.cards||[]).map(card).join('')}${m.offline&&m.note?`<div class="muted" style="font-size:12px">${esc(m.note)}</div>`:''}`;
+    thread.appendChild(d); if(window.lucide) lucide.createIcons(); }
+  function thinking(on){ let t=$('thinking'); if(on){ if(!t){ t=document.createElement('div'); t.id='thinking'; t.className='thinking';
+      t.innerHTML='<span class="live"></span><span id="think-txt">Savdo ma\'lumotlarini o\'qiyapman…</span>'; thread.appendChild(t);
+      const steps=['Savdo ma\'lumotlarini o\'qiyapman…','Prognoz va qoldiqni tekshiryapman…','Javobni tayyorlayapman…']; let i=0;
+      t._timer=setInterval(()=>{ i=Math.min(i+1,steps.length-1); const el=$('think-txt'); if(el) el.textContent=steps[i]; },2200); }
+    } else if(t){ clearInterval(t._timer); t.remove(); } }
+  function toBottom(){ scroll.scrollTop=scroll.scrollHeight; window.scrollTo(0,document.body.scrollHeight); }
+  function enterThread(){ $('asst').classList.remove('is-empty'); $('hero').classList.add('hide'); $('suggest').classList.add('hide'); $('clear-form').classList.remove('hide'); }
+
+  async function ask(text,intent){
+    if(busy||!text.trim()) return; busy=true; send.disabled=true; enterThread();
+    addUser(text); q.value=''; autosize(); thinking(true); toBottom();
+    try{
+      const r=await fetch('{% url "api_assistant" %}',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify({message:text,intent})});
+      const j=await r.json(); thinking(false);
+      if(!r.ok){ addAI({content:j.detail||'Xatolik yuz berdi',cards:[]}); } else addAI(j);
+    }catch(e){ thinking(false); addAI({content:"Serverga ulanib bo'lmadi. Internetni tekshiring.",cards:[]}); }
+    busy=false; send.disabled=!q.value.trim(); toBottom(); q.focus();
+  }
+  function autosize(){ q.style.height='auto'; q.style.height=Math.min(q.scrollHeight,220)+'px'; }
+  q.addEventListener('input',()=>{ autosize(); send.disabled=busy||!q.value.trim(); });
+  q.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); ask(q.value); } });
+  $('composer').addEventListener('submit',e=>{ e.preventDefault(); ask(q.value); });
+  document.querySelectorAll('#suggest button').forEach(b=>b.addEventListener('click',()=>ask(b.dataset.text,b.dataset.intent)));
+
+  history.forEach(m=> m.role==='user'?addUser(m.content):addAI(m));
+  autosize(); send.disabled=!q.value.trim(); if(history.length) toBottom();
+  if(q.value.trim() && new URLSearchParams(location.search).get('q')) ask(q.value);
+})();
+</script>
+{% endblock %}

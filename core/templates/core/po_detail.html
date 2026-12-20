@@ -1,0 +1,100 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}{{ po.number }}{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div>
+    <h1>{{ po.number }}</h1>
+    <p class="sub">{{ po.created_at|date:"d.m.Y H:i" }}{% if po.created_by_agent %} · yordamchi tayyorlagan{% endif %}{% if po.note %} · {{ po.note }}{% endif %}</p>
+  </div>
+  <div class="head-actions"><a class="btn btn-ghost" href="{% url 'po_list' %}"><i data-lucide="arrow-left"></i>Barcha buyurtmalar</a></div>
+</div>
+
+<div class="stepper">
+  {% with s=po.status %}
+  <div class="{% if s == 'draft' %}now{% else %}done{% endif %}">Qoralama</div>
+  <div class="{% if s == 'approved' %}now{% elif s == 'sent' or s == 'received' %}done{% endif %}">Tasdiqlangan</div>
+  <div class="{% if s == 'sent' %}now{% elif s == 'received' %}done{% endif %}">Yuborilgan</div>
+  <div class="{% if s == 'received' %}done now{% endif %}">Qabul qilingan</div>
+  {% endwith %}
+</div>
+{% if po.status == 'cancelled' %}<div class="notice mt-8" style="margin-bottom:16px"><i data-lucide="x-circle"></i>Bu buyurtma bekor qilingan</div>{% endif %}
+
+<div class="grid g-main">
+  <form method="post" class="stack">{% csrf_token %}
+    <div class="card">
+      <div class="card-head"><h2>Mahsulotlar</h2><span class="meta">{{ po.total_units|num0 }} birlik</span></div>
+      <div class="table-wrap mt-8"><table class="t">
+        <thead><tr><th>Mahsulot</th><th>Asos</th><th class="r">Qoldiq</th><th class="r">Miqdor</th><th class="r">Tannarx</th><th class="r">Jami</th></tr></thead>
+        <tbody>{% for l in lines %}
+          <tr>
+            <td class="name-cell"><b>{{ l.product.name }}</b><span>{{ l.product.sku }}</span></td>
+            <td class="sec" style="font-size:12px">{{ l.reason|default:"—" }}</td>
+            <td class="r mono">{{ l.product.stock_quantity }}</td>
+            <td class="r">{% if po.status == 'draft' %}<input class="input input-sm mono" style="width:90px; text-align:right" type="number" min="0" max="1000000" name="qty_{{ l.pk }}" value="{{ l.quantity }}" title="0 — qatorni olib tashlaydi">{% else %}<span class="mono">{{ l.quantity }}</span>{% endif %}</td>
+            <td class="r mono sec">{{ l.unit_cost|money }}</td>
+            <td class="r mono">{{ l.line_total|money }}</td>
+          </tr>{% endfor %}
+        </tbody>
+      </table></div>
+      <div class="table-foot"><span>Jami tannarx</span><b class="mono" style="font-weight:500; color:var(--text)">{{ po.total_cost|money }} so'm</b></div>
+    </div>
+
+    {% if po.status == 'draft' %}
+    <div class="card card-pad">
+      <h2 class="card-title">Yetkazib beruvchi</h2>
+      <p class="sec mt-8" style="font-size:13px">Hamkorlar tarmog'idan bu mahsulotlarni taklif qiladiganlar</p>
+      <div class="stack mt-16" style="gap:8px">
+        {% for c in candidates %}
+        <label class="supplier-opt"><input type="radio" name="supplier" value="{{ c.profile.pk }}" {% if po.supplier_id == c.profile.pk %}checked{% endif %}>
+          <span><b>{{ c.profile.display_name }}</b><span>{{ c.profile.get_role_display }} · {{ c.hits|join:", " }}{% if c.connected %} · kontakt ochiq{% endif %}</span></span>
+          <span class="mono muted" style="font-size:12px">{{ c.score }}%</span></label>
+        {% empty %}<p class="muted" style="font-size:13px">Mos yetkazib beruvchi topilmadi. <a href="{% url 'matching' %}" style="text-decoration:underline">Hamkorlar</a> sahifasida qidiring</p>{% endfor %}
+        <label class="supplier-opt"><input type="radio" name="supplier" value="" {% if not po.supplier_id %}checked{% endif %}><span><b>Keyinroq tanlayman</b><span>O'zim bilgan yetkazib beruvchiga yuboraman</span></span><span></span></label>
+      </div>
+      <div class="field mt-16"><label for="note">Izoh</label><input class="input" id="note" name="note" maxlength="300" value="{{ po.note }}"></div>
+      <div class="form-actions"><button class="btn" name="action" value="save"><i data-lucide="save"></i>Saqlash</button></div>
+    </div>
+    {% endif %}
+  </form>
+
+  <aside class="stack" style="align-self:start; position:sticky; top:24px">
+    <div class="receipt">
+      <div class="rc-head"><div class="rc-title">BUYURTMA {{ po.number }}</div><div class="rc-sub">{{ current_business.name }} → {{ po.supplier.display_name|default:"yetkazib beruvchi tanlanmagan" }}</div></div>
+      {% for l in lines %}<div class="rc-row"><span class="rc-name">{{ l.product.name }}</span><span>{{ l.quantity }} {{ l.product.unit }}</span></div>{% endfor %}
+      <div class="rc-total"><span>TANNARX</span><span>{{ po.total_cost|money }} so'm</span></div>
+      <div class="rc-foot">{{ po.get_status_display|upper }}</div>
+      <div class="barcode"></div>
+    </div>
+
+    <form method="post" class="card card-pad stack" style="gap:10px">{% csrf_token %}
+      {% if po.status == 'draft' %}
+        <p class="sec" style="font-size:13px; margin:0">Tasdiqlaganingizdan keyin buyurtmani yetkazib beruvchiga yuborishingiz mumkin bo'ladi. Hech narsa avtomatik yuborilmaydi.</p>
+        <button class="btn btn-primary btn-lg" name="action" value="approve"><i data-lucide="check"></i>Buyurtmani tasdiqlash</button>
+      {% elif po.status == 'approved' %}
+        <b style="font-weight:500">Yetkazib beruvchiga xabar</b>
+        <div class="po-msg" id="po-msg">{{ message }}</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
+          <button type="button" class="btn btn-sm" id="copy"><i data-lucide="copy"></i>Nusxalash</button>
+          <a class="btn btn-sm" href="{{ telegram_url }}" target="_blank" rel="noopener"><i data-lucide="send"></i>Telegram orqali</a>
+          {% if supplier_connected and po.supplier.contact_phone %}<a class="btn btn-sm" href="tel:{{ po.supplier.contact_phone|cut:' ' }}"><i data-lucide="phone"></i>{{ po.supplier.contact_phone }}</a>{% endif %}
+        </div>
+        {% if po.supplier and not supplier_connected %}<p class="muted" style="font-size:12px; margin:0">{{ po.supplier.display_name }} kontakti hali ochilmagan. <a href="{% url 'matching' %}" style="text-decoration:underline">Hamkorlik so'rovini yuboring</a></p>{% endif %}
+        <button class="btn btn-primary" name="action" value="sent"><i data-lucide="send"></i>Yuborildi deb belgilash</button>
+      {% elif po.status == 'sent' %}
+        <p class="sec" style="font-size:13px; margin:0">Mol kelganda qabul qiling: har bir mahsulot qoldig'i buyurtma miqdoriga oshadi.</p>
+        <button class="btn btn-accent btn-lg" name="action" value="receive"><i data-lucide="package-check"></i>Mol qabul qilindi</button>
+      {% elif po.status == 'received' %}
+        <p class="sec" style="font-size:13px; margin:0"><i data-lucide="circle-check" style="color:var(--accent); vertical-align:-3px"></i> {{ po.received_at|date:"d.m.Y H:i" }} da qabul qilindi, qoldiq yangilandi.</p>
+      {% endif %}
+      {% if po.status == 'approved' %}<button class="btn btn-ghost btn-sm" name="action" value="receive">Yubormasdan qabul qilish</button>{% endif %}
+      {% if po.status != 'received' and po.status != 'cancelled' %}<button class="btn btn-ghost btn-sm btn-danger" name="action" value="cancel" onclick="return confirm('Buyurtma bekor qilinsinmi?')">Bekor qilish</button>{% endif %}
+    </form>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){ const b=document.getElementById('copy'); if(!b) return;
+  b.addEventListener('click',async()=>{ try{ await navigator.clipboard.writeText(document.getElementById('po-msg').textContent); b.lastChild.textContent='Nusxalandi'; }catch(e){ b.lastChild.textContent='Nusxalab bo\'lmadi'; } }); })();
+</script>
+{% endblock %}

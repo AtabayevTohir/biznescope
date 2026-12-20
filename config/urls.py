@@ -4,7 +4,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from core import api, ops, views
+from core import api, ops, views, views_ai
 from core.security import ThrottledLoginView
 
 router = DefaultRouter()
@@ -32,6 +32,15 @@ urlpatterns = [
     path("import/", views.import_csv, name="import"),
     path("import/shablon.csv", views.import_template, name="import_template"),
 
+    path("yordamchi/", views_ai.assistant, name="assistant"),
+    path("yordamchi/tozalash/", views_ai.assistant_clear, name="assistant_clear"),
+    path("api/assistant/", views_ai.assistant_api, name="api_assistant"),
+    path("daftar/", views_ai.notebook_upload, name="notebook"),
+    path("daftar/tasdiqlash/", views_ai.notebook_confirm, name="notebook_confirm"),
+    path("daftar/bekor/", views_ai.notebook_discard, name="notebook_discard"),
+    path("buyurtmalar/", views_ai.po_list, name="po_list"),
+    path("buyurtmalar/yangi/", views_ai.po_create, name="po_create"),
+    path("buyurtmalar/<int:pk>/", views_ai.po_detail, name="po_detail"),
     path("prognoz/", views.forecast, name="forecast"),
     path("tavsiyalar/", views.recs, name="recommendations"),
     path("tavsiyalar/<int:pk>/bajarildi/", views.rec_done, name="rec_done"),

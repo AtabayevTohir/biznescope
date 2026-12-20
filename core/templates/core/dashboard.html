@@ -15,6 +15,12 @@
   </div>
 </div>
 
+<form class="askbar" action="{% url 'assistant' %}" method="get">
+  <i data-lucide="messages-square"></i>
+  <input name="q" maxlength="300" placeholder="Yordamchidan so'rang: masalan, nega bu hafta savdo tushdi?" aria-label="Yordamchiga savol">
+  <button class="btn btn-sm btn-primary" type="submit">So'rash</button>
+</form>
+
 {% if urgent %}
 <div class="urgent-strip">
   {% for r in urgent %}
