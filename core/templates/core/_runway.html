@@ -1,1 +1,1 @@
-<span class="runway {{ cls }}"><span class="rw-text">{{ text }}</span><span class="rw-track"><span style="width:{{ w|floatformat:0 }}%"></span></span></span>
+<span class="runway {{ cls }}"{% if title %} title="{{ title }}"{% endif %}><span class="rw-text">{{ text }}</span><span class="rw-track"><span style="width:{{ w|floatformat:0 }}%"></span></span></span>

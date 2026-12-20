@@ -15,58 +15,120 @@
   </div>
 </div>
 
-<form class="askbar" action="{% url 'assistant' %}" method="get">
-  <i data-lucide="messages-square"></i>
-  <input name="q" maxlength="300" placeholder="Yordamchidan so'rang: masalan, nega bu hafta savdo tushdi?" aria-label="Yordamchiga savol">
-  <button class="btn btn-sm btn-primary" type="submit">So'rash</button>
-</form>
-
-{% if urgent %}
-<div class="urgent-strip">
-  {% for r in urgent %}
-  <a href="{% url 'recommendations' %}"><span class="dot p1"></span><span><b>{{ r.title }}</b> <span class="sec">· {{ r.action }}</span></span><i data-lucide="chevron-right" class="muted"></i></a>
-  {% endfor %}
-</div>
+{% if last_sale %}
+<a class="ticker" href="{% url 'sales' %}">
+  <span class="tk-label"><span class="dot green"></span>Oxirgi savdo</span>
+  <span class="tk-text"><b>{{ last_sale.product.name }}</b> · {{ last_sale.quantity }} {{ last_sale.product.unit }} · <span class="mono">{{ last_sale.total_revenue|compact }} so'm</span></span>
+  <span class="tk-time mono">{{ last_sale.date|uzdate:"short" }}</span>
+</a>
 {% endif %}
 
+<form class="askbar ask-lg" action="{% url 'assistant' %}" method="get">
+  <span class="ask-mark">B</span>
+  <input name="q" maxlength="300" placeholder="Savol bering: kelasi oy savdo qancha bo'ladi?" aria-label="Yordamchiga savol">
+  <button class="btn btn-primary ask-go" type="submit" aria-label="So'rash"><i data-lucide="arrow-right"></i></button>
+</form>
+<div class="chips">
+  <span class="muted">Masalan:</span>
+  {% for s in suggestions %}<a class="chip" href="{% url 'assistant' %}?q={{ s.text|urlencode }}">{{ s.text }}</a>{% endfor %}
+  <a class="chip" href="{% url 'assistant' %}?q={{ "Omborda qancha so'mlik tovar bor?"|urlencode }}">Omborda qancha tovar bor?</a>
+</div>
+
 <section class="grid g-stats">
-  <div class="card stat">
-    <div class="stat-label">Tushum</div>
-    <div class="stat-value">{{ d.revenue|compact }}<small>so'm</small></div>
-    <div class="stat-foot">{% if d.growth is not None %}{{ d.growth|change }} oldingi {{ d.period_label }}ga nisbatan{% else %}{{ d.units|num0 }} dona sotildi{% endif %}</div>
+  <div class="card stat kpi">
+    <div class="stat-label">Tushum · {{ d.period_label }}</div>
+    <div class="stat-value"><span data-count="{{ d.revenue|css }}" data-fmt="compact">{{ d.revenue|compact }}</span><small>so'm</small></div>
+    <div class="kpi-sub">{{ d.units|num0 }} dona sotildi</div>
+    <div class="kpi-foot">
+      {% if d.growth is not None %}<span class="pill {% if d.growth >= 0 %}up{% else %}down{% endif %}"><i data-lucide="{% if d.growth >= 0 %}trending-up{% else %}trending-down{% endif %}"></i>{{ d.growth|num1 }}%</span>{% endif %}
+      <svg class="spark {% if d.growth is not None and d.growth < 0 %}down{% endif %}" data-spark="{{ sparks.revenue|json_safe }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
   </div>
-  <div class="card stat">
+  <div class="card stat kpi">
     <div class="stat-label">Yalpi foyda</div>
-    <div class="stat-value">{{ d.gross_profit|compact }}<small>so'm</small></div>
-    <div class="stat-foot">Marja <span class="mono">{{ d.gross_margin|num1 }}%</span>{% if d.profit_growth is not None %} · {{ d.profit_growth|change }}{% endif %}</div>
+    <div class="stat-value"><span data-count="{{ d.gross_profit|css }}" data-fmt="compact">{{ d.gross_profit|compact }}</span><small>so'm</small></div>
+    <div class="kpi-sub">marja {{ d.gross_margin|num1 }}%{% if d.net_profit is not None %} · sof foyda {{ d.net_profit|compact }}{% endif %}</div>
+    <div class="kpi-foot">
+      {% if d.profit_growth is not None %}<span class="pill {% if d.profit_growth >= 0 %}up{% else %}down{% endif %}"><i data-lucide="{% if d.profit_growth >= 0 %}trending-up{% else %}trending-down{% endif %}"></i>{{ d.profit_growth|num1 }}%</span>{% endif %}
+      <svg class="spark" data-spark="{{ sparks.profit|json_safe }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
   </div>
-  <div class="card stat {% if d.net_profit is not None %}key{% endif %}">
-    <div class="stat-label">Sof foyda</div>
-    {% if d.net_profit is not None %}
-    <div class="stat-value">{{ d.net_profit|compact }}<small>so'm</small></div>
-    <div class="stat-foot">Xarajatlar <span class="mono">{{ d.expenses|compact }}</span> so'm</div>
-    {% else %}
-    <div class="stat-value muted">—</div>
-    <div class="stat-foot"><a href="{% url 'settings' %}" class="sec" style="text-decoration:underline">Xarajatlarni kiriting</a> — sof foyda hisoblanadi</div>
-    {% endif %}
+  <div class="card stat kpi key">
+    <div class="stat-label">Keyingi 30 kun prognozi</div>
+    <div class="stat-value"><span data-count="{{ outlook.revenue|css }}" data-fmt="compact">{{ outlook.revenue|compact }}</span><small>so'm</small></div>
+    <div class="kpi-sub">oraliq {{ outlook.revenue_low|compact }} – {{ outlook.revenue_high|compact }}</div>
+    <div class="kpi-foot">
+      {% if conf is not None %}<span class="pill">ishonch {{ conf }}%</span>{% endif %}
+      <svg class="spark" data-spark="{{ sparks.forecast|json_safe }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
   </div>
-  <div class="card stat">
+  <div class="card stat kpi">
     <div class="stat-label">Buyurtmalar</div>
-    <div class="stat-value">{{ d.orders|num0 }}</div>
-    <div class="stat-foot">O'rtacha chek <span class="mono">{{ d.aov|compact }}</span> so'm{% if d.orders_growth is not None %} · {{ d.orders_growth|change }}{% endif %}</div>
+    <div class="stat-value"><span data-count="{{ d.orders|css }}" data-fmt="int">{{ d.orders|num0 }}</span></div>
+    <div class="kpi-sub">o'rtacha chek {{ d.aov|compact }} so'm</div>
+    <div class="kpi-foot">
+      {% if d.orders_growth is not None %}<span class="pill {% if d.orders_growth >= 0 %}up{% else %}down{% endif %}"><i data-lucide="{% if d.orders_growth >= 0 %}trending-up{% else %}trending-down{% endif %}"></i>{{ d.orders_growth|num1 }}%</span>{% endif %}
+      <svg class="spark" data-spark="{{ sparks.orders|json_safe }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
   </div>
 </section>
 
 <section class="grid g-main mt-16">
-  <div class="card">
+  <div class="card chart-card">
     <div class="card-head">
-      <h2>Tushum va yalpi foyda</h2>
-      <div class="legend"><span><i style="background:#157347"></i>Tushum</span><span><i style="background:#a3a3a3"></i>Yalpi foyda</span></div>
+      <h2>Tushum va prognoz</h2>
+      <div class="legend"><span><i style="background:#14213d"></i>Haqiqiy</span><span><i class="dash"></i>Prognoz</span><span><i style="background:rgba(21,115,71,0.25)"></i>Oraliq</span></div>
     </div>
-    <div class="card-body"><div class="chart-box tall"><canvas id="rev"></canvas></div></div>
+    <div class="card-body"><div class="chart-box fill"><canvas id="outlook"></canvas></div>
+      <p class="muted chart-note">Oxirgi 90 kun va keyingi 30 kun, 7 kunlik o'rtacha. Grafik ustiga olib boring: kunlik qiymat</p></div>
   </div>
+
+  <div class="card stock-card">
+    <div class="card-head">
+      <h2>Zaxira necha kunga yetadi</h2>
+      <a class="meta" href="{% url 'products' %}?stock=low">hammasi</a>
+    </div>
+    <div class="stock-summary">
+      <div><span class="mono big {% if at_risk %}neg{% endif %}">{{ at_risk }}</span><span>tez tugaydi</span></div>
+      <div><span class="mono big">{{ sold_out }}</span><span>tugagan</span></div>
+      <div><span class="mono big">{{ current_business.lead_time_days }}</span><span>kun yetkazish</span></div>
+    </div>
+    <div class="stock-list">
+      {% for r in runway_rows %}
+      <a class="stock-row {% if r.urgent %}short{% elif r.near %}near{% elif r.m.days_left > 120 %}long{% else %}ok{% endif %}" href="{% url 'forecast' %}?p={{ r.p.pk }}">
+        <div class="sr-top">
+          <span class="sr-name">{{ r.p.name }}</span>
+          <span class="sr-days mono"{% if r.m.days_fast is not None and r.m.days_slow is not None %} title="Tez sotilsa {{ r.m.days_fast|floatformat:0 }}, sekin sotilsa {{ r.m.days_slow|floatformat:0 }} kun"{% endif %}><b>{{ r.m.days_left|days }}</b> kun{% if r.m.days_fast is not None and r.m.days_slow is not None and r.m.days_slow|floatformat:0 != r.m.days_fast|floatformat:0 %} <span class="muted">({{ r.m.days_fast|floatformat:0 }}–{{ r.m.days_slow|floatformat:0 }})</span>{% endif %}</span>
+        </div>
+        <div class="sr-track"><span style="width:{% if r.m.days_left >= 60 %}100{% else %}{{ r.m.days_left|pct_of:60|css }}{% endif %}%"></span><i style="left:{{ current_business.lead_time_days|pct_of:60|css }}%" title="Yetkazib berish muddati"></i></div>
+        <div class="sr-meta">
+          <span>{{ r.p.stock_quantity }} {{ r.p.unit }} · kuniga {{ r.m.daily_forecast|num1 }}</span>
+          <span>{{ r.m.runs_out|runs_out_text }}</span>
+        </div>
+      </a>
+      {% empty %}
+      <div class="empty"><i data-lucide="package-check"></i><p>Sotilayotgan mahsulot yo'q</p></div>
+      {% endfor %}
+    </div>
+    <p class="muted stock-note">Har bir mahsulotning kunlik prognozi bo'yicha. Chiziq — yetkazib berish muddati: undan chapdagilar mol kelguncha tugaydi</p>
+  </div>
+</section>
+
+<div class="insight mt-16">
+  <span class="ask-mark">B</span>
+  <p>
+    Keyingi 30 kunda <b>{{ insight.forecast|compact }} so'm</b> tushum kutilmoqda{% if insight.conf is not None %} (ishonch {{ insight.conf }}%){% endif %}{% if insight.trend is not None %}, bu {% if insight.trend >= 0 %}hozirgidan {{ insight.trend|num1 }}% ko'p{% else %}hozirgidan {{ insight.trend|floatformat:1|cut:"-" }}% kam{% endif %}{% endif %}.
+    {% if insight.first %}Eng shoshilinch: <b>{{ insight.first.p.name }}</b> {% if insight.first.m.days_left < 1 %}bugun tugaydi{% else %}{{ insight.first.m.days_left|floatformat:0 }} kunda tugaydi{% endif %}, yetkazish esa {{ current_business.lead_time_days }} kun — bugun buyurtma bering.{% else %}Hozircha hech bir mahsulot yetkazish muddatidan oldin tugamaydi.{% endif %}
+  </p>
+  <div class="insight-actions">
+    {% if insight.first %}<form method="post" action="{% url 'po_create' %}">{% csrf_token %}<button class="btn btn-sm btn-primary" type="submit"><i data-lucide="clipboard-list"></i>Buyurtma qoralamasi</button></form>{% endif %}
+    <a class="btn btn-sm" href="{% url 'assistant' %}?q={{ "Keyingi oyga nimalarni buyurtma qilay?"|urlencode }}"><i data-lucide="messages-square"></i>Batafsil</a>
+  </div>
+</div>
+
+<section class="grid g-3 mt-16">
   <div class="card">
-    <div class="card-head"><h2>Eng ko'p tushum</h2><span class="meta">{{ d.product_count }} mahsulot</span></div>
+    <div class="card-head"><h2>Eng ko'p tushum</h2><span class="meta">{{ d.period_label }}</span></div>
     <div class="card-body">
       {% if d.top_products %}
       <div class="rank-list">
@@ -79,15 +141,11 @@
         {% endfor %}
         {% endwith %}
       </div>
-      {% if d.best %}<p class="muted mt-16" style="font-size:13px">Eng ko'p sotilgan: <span class="sec">{{ d.best.product__name }}</span>, <span class="mono">{{ d.best.qty|num0 }}</span> dona</p>{% endif %}
       {% else %}
       <div class="empty"><i data-lucide="inbox"></i><p>Bu davrda savdo yo'q</p></div>
       {% endif %}
     </div>
   </div>
-</section>
-
-<section class="grid g-3 mt-16">
   <div class="card">
     <div class="card-head"><h2>Kategoriyalar</h2><span class="meta">ulush</span></div>
     <div class="card-body">
@@ -98,19 +156,6 @@
           <div class="bar"><span style="width:{{ c.share|css }}%"></span></div>
         </div>
         {% empty %}<p class="muted">Ma'lumot yo'q</p>{% endfor %}
-      </div>
-    </div>
-  </div>
-  <div class="card">
-    <div class="card-head"><h2>Sekin sotilayotgan</h2><a class="meta" href="{% url 'recommendations' %}?kind=dead_stock">tavsiyalar</a></div>
-    <div class="card-body">
-      <div class="rank-list">
-        {% for s in d.slow_movers %}
-        <div class="rank-row" style="align-items:center">
-          <span class="name">{{ s.product.name }}<br><span class="muted mono" style="font-size:12px">{{ s.qty|num0 }} sotildi · qoldiq {{ s.product.stock_quantity }}</span></span>
-          {% with m=pm|get:s.product.id %}{% runway m.days_left current_business.lead_time_days %}{% endwith %}
-        </div>
-        {% empty %}<p class="muted">Hammasi yaxshi sotilmoqda</p>{% endfor %}
       </div>
     </div>
   </div>
@@ -134,8 +179,8 @@
 {% block scripts %}
 <script src="{% static 'core/vendor/chart.umd.js' %}"></script>
 <script src="{% static 'core/charts.js' %}"></script>
+<script src="{% static 'core/motion.js' %}"></script>
 <script>
-  const series = {{ series|json_safe }};
-  BizCharts.revenue(document.getElementById('rev'), series);
+  BizCharts.forecast(document.getElementById('outlook'), BizCharts.smooth({{ outlook.chart|json_safe }}, 7), null, { draw: true });
 </script>
 {% endblock %}

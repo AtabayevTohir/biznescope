@@ -40,7 +40,7 @@
           <td class="r mono {% if p.margin_pct < 15 %}neg{% endif %}">{{ p.margin_pct|num0 }}%</td>
           <td class="r mono">{{ m.qty_30|default:0 }}</td>
           <td class="r mono {% if p.stock_quantity <= p.min_stock %}neg{% endif %}">{{ p.stock_quantity }} <span class="muted">{{ p.unit }}</span></td>
-          <td>{% runway m.days_left current_business.lead_time_days %}</td>
+          <td>{% runway m.days_left current_business.lead_time_days m.runs_out %}</td>
           <td><div class="t-actions">
             <a class="btn btn-sm" href="{% url 'product_restock' p.pk %}" title="Kirim"><i data-lucide="package-plus"></i><span class="hide-sm">Kirim</span></a>
             <a class="btn btn-sm btn-ghost" href="{% url 'product_edit' p.pk %}" aria-label="Tahrirlash"><i data-lucide="pencil"></i></a>

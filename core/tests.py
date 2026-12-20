@@ -684,3 +684,34 @@ class InventoryToolTests(TestCase):
             with self.assertRaises(ai.AIError):
                 agent.run_llm(b, "salom")
         self.assertEqual(P.calls, 2)
+
+
+class RunwayTests(TestCase):
+    def test_walks_daily_forecast(self):
+        from datetime import date
+        from core.services.analytics import _runway
+        start = date(2026, 12, 20)
+        # weekend days sell more: 10 units last 2 days of [2,2,6,6,...]
+        days, when = _runway(10, [2, 2, 6, 6, 2, 2, 2], 3, start)
+        self.assertAlmostEqual(days, 3 + 0, places=1)  # 2+2+6 = 10 -> runs out end of day 3
+        self.assertEqual(when, date(2026, 12, 23))
+        self.assertEqual(_runway(0, [1], 1, start), (0.0, start))
+        self.assertEqual(_runway(5, [], 0, start), (None, None))
+        days, _ = _runway(100, [1] * 30, 1, start)  # beyond the horizon continues at the average pace
+        self.assertAlmostEqual(days, 100)
+
+    def test_soldout_days_do_not_dilute_average(self):
+        from core.models import StockoutDay
+        from core.services.analytics import product_metrics
+        _, b = make_shop("rw")
+        p = make_product(b, "R", stock=30)
+        d = today()
+        for i in range(10):  # sold 3/day for 10 days, sold out the other 20 days
+            s = Sale(business=b, product=p, date=d - timedelta(days=i), quantity=3, unit_price=p.selling_price,
+                     unit_cost=p.purchase_cost, order_ref=f"R{i}", source="demo")
+            s.compute_totals(); s.save()
+        for i in range(10, 30):
+            StockoutDay.objects.create(product=p, date=d - timedelta(days=i))
+        m = product_metrics(b)[p.id]
+        self.assertAlmostEqual(m["daily"], 3.0)
+        self.assertAlmostEqual(m["days_left"], 10.0)

@@ -79,13 +79,43 @@ def dashboard(request):
     period = request.GET.get("period", "30d")
     if period not in dict((c, l) for c, l, _ in analytics.PERIODS):
         period = "30d"
-    data = analytics.dashboard(request.business, period)
-    pm = analytics.product_metrics(request.business)
-    urgent = list(Recommendation.objects.filter(business=request.business, is_done=False, priority=1)
-                  .select_related("product")[:3])
+    b = request.business
+    data = analytics.dashboard(b, period)
+    outlook = forecasting.business_outlook(b)  # refreshes stale forecasts first, so runway uses today's forecast
+    pm = analytics.product_metrics(b)
+    series = analytics.revenue_series(b, period)
+    lead = b.lead_time_days
+
+    # Stock runway: products that will run out first, plus the ones already sold out
+    runway_rows, sold_out = [], 0
+    for p in b.products.filter(is_active=True):
+        m = pm.get(p.id, {})
+        if p.stock_quantity <= 0:
+            sold_out += 1
+            continue
+        if m.get("days_left") is None:
+            continue
+        runway_rows.append({"p": p, "m": m, "urgent": m["days_left"] < lead, "near": m["days_left"] < lead + 7})
+    runway_rows.sort(key=lambda r: r["m"]["days_left"])
+    at_risk = sum(1 for r in runway_rows if r["near"])
+
+    # One plain-language takeaway, built from the numbers (no AI call on every page view)
+    conf = None if outlook["wmape"] is None else max(0, round(100 - outlook["wmape"] * 100))
+    first = runway_rows[0] if runway_rows and runway_rows[0]["near"] else None
+    insight = {"forecast": outlook["revenue"], "conf": conf, "first": first,
+               "trend": None if not data["revenue"] else (outlook["revenue"] / float(data["revenue"]) * 30 /
+                                                          max(1, (data["end"] - data["start"]).days + 1) - 1) * 100}
+    def spark(xs, n=14):
+        xs = [float(x) for x in xs][-n:]
+        return xs if len(xs) >= 2 and any(xs) else []
+    sparks = {"revenue": spark(series["revenue"]), "profit": spark(series["profit"]), "orders": spark(series["orders"]),
+              "forecast": spark([x for x in outlook["chart"]["forecast"] if x is not None])}
+    from core.ai.agent import SUGGESTIONS
     return render(request, "core/dashboard.html", {
-        "d": data, "periods": analytics.PERIODS, "period": period, "urgent": urgent,
-        "series": analytics.revenue_series(request.business, period), "pm": pm, "nav": "dashboard"})
+        "d": data, "periods": analytics.PERIODS, "period": period, "series": series, "pm": pm,
+        "outlook": outlook, "conf": conf, "runway_rows": runway_rows[:6], "sold_out": sold_out, "at_risk": at_risk,
+        "insight": insight, "sparks": sparks, "suggestions": SUGGESTIONS, "last_sale": data["recent"][0] if data["recent"] else None,
+        "nav": "dashboard"})
 
 
 # ---------------------------------------------------------------- products

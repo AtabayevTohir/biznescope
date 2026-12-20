@@ -54,8 +54,30 @@
     };
   }
 
+  // Trailing moving average for display: daily retail sales are spiky, a 7-day line shows the shape.
+  function smooth(data, w) {
+    const ma = (arr) => arr.map((v, i) => {
+      if (v == null) return null;
+      const win = arr.slice(Math.max(0, i - w + 1), i + 1).filter((x) => x != null);
+      return win.reduce((a, b) => a + b, 0) / win.length;
+    });
+    // history and forecast are smoothed as one series so the join stays continuous
+    const joined = data.history.map((v, i) => (v != null ? v : data.forecast[i]));
+    const sm = ma(joined);
+    const out = Object.assign({}, data);
+    out.history = data.history.map((v, i) => (v == null ? null : sm[i]));
+    out.forecast = data.forecast.map((v, i) => (v == null ? null : sm[i]));
+    // a 7-day average is steadier than a single day: the range narrows by about sqrt(7)
+    const k = 1 / Math.sqrt(w);
+    out.low = data.low.map((v, i) => (v == null || out.forecast[i] == null ? null
+      : Math.max(0, out.forecast[i] - (data.forecast[i] - v) * k)));
+    out.high = data.high.map((v, i) => (v == null || out.forecast[i] == null ? null
+      : out.forecast[i] + (v - data.forecast[i]) * k));
+    return out;
+  }
+
   window.BizCharts = {
-    C, fmtDate, compact, money,
+    C, fmtDate, compact, money, smooth,
     revenue(el, data) {
       const o = base({});
       return new Chart(el, {
@@ -72,9 +94,23 @@
         options: o,
       });
     },
-    forecast(el, data, unit) {
+    forecast(el, data, unit, opts) {
       const o = base({ unit });
       const split = data.split;
+      const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (opts && opts.draw && !calm) {
+        // Lines draw left to right, point by point (about one second in total).
+        const step = 1100 / Math.max(1, data.labels.length);
+        const prevY = (ctx) => ctx.index === 0
+          ? ctx.chart.scales.y.getPixelForValue(0)
+          : ctx.chart.getDatasetMeta(ctx.datasetIndex).data[ctx.index - 1].getProps(["y"], true).y;
+        o.animation = {
+          x: { type: "number", easing: "linear", duration: step, from: NaN,
+               delay(ctx) { if (ctx.type !== "data" || ctx.xStarted) return 0; ctx.xStarted = true; return ctx.index * step; } },
+          y: { type: "number", easing: "linear", duration: step, from: prevY,
+               delay(ctx) { if (ctx.type !== "data" || ctx.yStarted) return 0; ctx.yStarted = true; return ctx.index * step; } },
+        };
+      }
       return new Chart(el, {
         type: "line",
         data: {

@@ -59,7 +59,7 @@
         <td>{% if f.confidence == 'high' %}<span class="tag green">Yuqori</span>{% elif f.confidence == 'medium' %}<span class="tag">O'rta</span>{% elif f.confidence == 'low' %}<span class="tag amber">Past</span>{% else %}<span class="tag red">Ma'lumot kam</span>{% endif %}</td>
         <td class="r mono">{{ f.trend_pct|change }}</td>
         <td class="r mono">{{ r.stock }}</td>
-        <td>{% with m=pm|get:p.pk %}{% runway m.days_left current_business.lead_time_days %}{% endwith %}</td>
+        <td>{% with m=pm|get:p.pk %}{% runway m.days_left current_business.lead_time_days m.runs_out %}{% endwith %}</td>
       </tr>
     {% endwith %}{% empty %}
       <tr><td colspan="9"><div class="empty"><i data-lucide="trending-up"></i><h3>Prognoz uchun savdo tarixi yo'q</h3><p>Kamida 14 kunlik savdoni kiriting yoki CSV import qiling</p></div></td></tr>
@@ -94,6 +94,8 @@
       (rows.length?rows.map(([k,v])=>`<tr class="${k===j.method?'sel':''}"><td>${esc(j.labels[k])}</td><td class="r mono">${v.mae.toFixed(2)}</td><td class="r mono">${pct(v.wmape)}</td></tr>`).join(''):'<tr><td class="muted" colspan="3">Solishtirish uchun tarix yetarli emas</td></tr>')+'</tbody>';
     window.scrollTo({top:0,behavior:'smooth'});
   }));
+  const pre=new URLSearchParams(location.search).get('p');
+  if(pre && /^\d+$/.test(pre)){ const tr=document.querySelector('tr.clickable[data-id="'+pre+'"]'); if(tr) tr.click(); }
 })();
 </script>
 {% endblock %}

@@ -98,10 +98,33 @@ def wmape_label(v):
     return f"±{_num(v) * 100:.0f}%"
 
 
+@register.filter
+def days(v):
+    """Days of stock as people say it: '<1' instead of '0'."""
+    if v is None:
+        return "—"
+    n = _num(v)
+    return "<1" if n < 1 else f"{n:.0f}"
+
+
+@register.filter
+def runs_out_text(d):
+    """Run-out date in words: bugun / ertaga / 26-dek."""
+    if not d:
+        return ""
+    from core.services.analytics import today
+    delta = (d - today()).days
+    if delta <= 0:
+        return "bugun tugaydi"
+    if delta == 1:
+        return "ertaga tugaydi"
+    return f"{uzdate(d, 'short')} tugaydi"
+
+
 @register.inclusion_tag("core/_runway.html")
-def runway(days, lead=7):
+def runway(days, lead=7, runs_out=None):
     if days is None:
-        return {"cls": "long", "text": "sotuv yo'q", "w": 0}
+        return {"cls": "long", "text": "sotuv yo'q", "w": 0, "title": "Oxirgi 30 kunda sotilmagan"}
     d = _num(days)
     if d < lead:
         cls = "short"
@@ -111,8 +134,9 @@ def runway(days, lead=7):
         cls = "long"
     else:
         cls = "ok"
-    text = f"{d:.0f} kun qoldi" if d < 999 else "999+ kun"
-    return {"cls": cls, "text": text, "w": max(4, min(100, d / 60 * 100))}
+    text = "1 kundan kam" if d < 1 else (f"{d:.0f} kun qoldi" if d < 999 else "999+ kun")
+    title = f"Taxminan {uzdate(runs_out)} tugaydi" if runs_out else ""
+    return {"cls": cls, "text": text, "w": max(4, min(100, d / 60 * 100)), "title": title}
 
 
 @register.filter

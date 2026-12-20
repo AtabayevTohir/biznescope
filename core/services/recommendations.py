@@ -28,7 +28,7 @@ def generate(business):
         price = realized_price(p)
         cost = float(p.purchase_cost)
         daily_fc = (f.qty / f.horizon_days) if f and f.horizon_days else m.get("daily", 0)
-        days_left = (p.stock_quantity / daily_fc) if daily_fc > 0 else None
+        days_left = m.get("days_left") if daily_fc > 0 else None  # forecast-based runway, same as every page
         base = {"stock": p.stock_quantity, "daily_forecast": round(daily_fc, 2),
                 "days_left": None if days_left is None else round(days_left, 1)}
 

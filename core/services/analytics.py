@@ -103,7 +103,8 @@ def revenue_series(business, code="30d"):
     days = (end - start).days + 1
     qs = business.sales.filter(date__range=(start, end))
     step = "day" if days <= 62 else "week" if days <= 400 else "month"
-    daily = qs.values("date").annotate(rev=Sum("total_revenue"), cost=Sum("total_cost")).order_by("date")
+    daily = qs.values("date").annotate(rev=Sum("total_revenue"), cost=Sum("total_cost"),
+                                       orders=Count("order_ref", distinct=True)).order_by("date")
     data = {}
     for r in daily:
         d = r["date"]
@@ -111,10 +112,11 @@ def revenue_series(business, code="30d"):
             d = d - timedelta(days=d.weekday())
         elif step == "month":
             d = d.replace(day=1)
-        cur = data.setdefault(d, {"rev": 0, "cost": 0})
+        cur = data.setdefault(d, {"rev": 0, "cost": 0, "orders": 0})
         cur["rev"] += r["rev"]
         cur["cost"] += r["cost"]
-    labels, rev, profit = [], [], []
+        cur["orders"] += r["orders"]
+    labels, rev, profit, orders = [], [], [], []
     if step == "day":
         d = start
         while d <= end:
@@ -122,17 +124,45 @@ def revenue_series(business, code="30d"):
             labels.append(d.isoformat())
             rev.append(float(r["rev"]) if r else 0)
             profit.append(float(r["rev"] - r["cost"]) if r else 0)
+            orders.append(r["orders"] if r else 0)
             d += timedelta(days=1)
     else:
         for key, r in sorted(data.items()):
             labels.append(key.isoformat())
             rev.append(float(r["rev"]))
             profit.append(float(r["rev"] - r["cost"]))
-    return {"labels": labels, "revenue": rev, "profit": profit, "step": step}
+            orders.append(r["orders"])
+    return {"labels": labels, "revenue": rev, "profit": profit, "orders": orders, "step": step}
+
+
+def _runway(stock, daily_fc, fallback_daily, start):
+    """Days until stock runs out: walk the day-by-day forecast (so weekends sell faster), then continue at the
+    forecast's average pace. Returns (days, date) or (None, None) when nothing sells."""
+    if stock <= 0:
+        return 0.0, start
+    days_list = [max(0.0, float(x)) for x in (daily_fc or [])]
+    pace = (sum(days_list) / len(days_list)) if days_list else fallback_daily
+    if pace <= 0:
+        return None, None
+    left = float(stock)
+    for i, q in enumerate(days_list):
+        if q >= left:
+            days = i + (left / q if q else 0)
+            return days, start + timedelta(days=int(days))
+        left -= q
+    days = len(days_list) + left / pace
+    return days, start + timedelta(days=min(int(days), 3650))
 
 
 def product_metrics(business, window=30):
-    """Per-product velocity and stock runway used by product list and recommendations."""
+    """Per-product velocity and stock runway, shared by every page and the recommendations.
+
+    Runway ("X kun qoldi") uses the product's own demand forecast when there is one, so a product that sells
+    more on weekends or is growing runs out sooner than a flat average says. Without a forecast it falls back
+    to average sales per day on days the product was actually in stock (sold-out days are not zero demand).
+    A slow/fast range comes from the forecast's 80% range.
+    """
+    from core.models import Forecast, StockoutDay
     end = today()
     start = end - timedelta(days=window - 1)
     prev_start = start - timedelta(days=window)
@@ -140,13 +170,28 @@ def product_metrics(business, window=30):
     prev = dict(business.sales.filter(date__range=(prev_start, start - timedelta(days=1)))
                 .values_list("product_id").annotate(q=Sum("quantity")))
     last = dict(business.sales.values_list("product_id").annotate(d=Max("date")))
+    out_days = {}
+    for pid in StockoutDay.objects.filter(product__business=business, date__range=(start, end)).values_list("product_id", flat=True):
+        out_days[pid] = out_days.get(pid, 0) + 1
+    fcs = {f.product_id: f for f in Forecast.objects.filter(business=business)}
     out = {}
     for p in business.products.all():
         q = cur.get(p.id, 0) or 0
-        daily = q / window
+        in_stock_days = max(1, window - out_days.get(p.id, 0))
+        daily = q / in_stock_days
+        f = fcs.get(p.id)
+        daily_fc = f.daily if f and f.daily and f.qty > 0 else None
+        days, runs_out = _runway(p.stock_quantity, daily_fc, daily, end)
+        fast = slow = None
+        if daily_fc and days is not None and f.qty > 0:
+            # same shape, scaled to the high / low end of the forecast range
+            fast = _runway(p.stock_quantity, [x * f.qty_high / f.qty for x in daily_fc], daily, end)[0] if f.qty_high > 0 else None
+            slow = _runway(p.stock_quantity, [x * f.qty_low / f.qty for x in daily_fc], daily, end)[0] if f.qty_low > 0 else None
         out[p.id] = {
             "qty_30": q, "qty_prev_30": prev.get(p.id, 0) or 0, "daily": daily,
-            "days_left": (p.stock_quantity / daily) if daily > 0 else None,
+            "daily_forecast": (f.qty / f.horizon_days) if daily_fc else daily,
+            "days_left": days, "runs_out": runs_out, "days_fast": fast, "days_slow": slow,
+            "runway_basis": "prognoz" if daily_fc else ("o'rtacha" if daily > 0 else None),
             "last_sale": last.get(p.id),
         }
     return out
