@@ -69,7 +69,13 @@ def run_llm(business, question):
         reply = prov.chat(_system(business), messages, tools.declarations())
         messages.append(reply)
         if not reply["tool_calls"]:
-            return reply["text"] or "Javob tayyorlab bo'lmadi.", cards, used, prov.name
+            if reply["text"]:
+                return reply["text"], cards, used, prov.name
+            # An empty turn happens now and then; ask once more, then let the caller fall back.
+            if not any(m.get("role") == "user" and m.get("nudge") for m in messages):
+                messages.append({"role": "user", "text": "Javobni hozir qisqa yozing.", "nudge": True})
+                continue
+            raise ai.AIError("AI bo'sh javob qaytardi")
         results = []
         for call in reply["tool_calls"][:6]:
             data, card = tools.run(business, call["name"], call["args"])
@@ -90,6 +96,7 @@ INTENT_KEYWORDS = [
     ("change", ["nega", "sabab", "o'zgar", "tushdi", "pasay", "почему", "why"]),
     ("peers", ["raqobat", "reyting", "boshqa do'kon", "peer", "конкур"]),
     ("forecast", ["prognoz", "keyingi oy", "kelasi oy", "forecast", "прогноз"]),
+    ("stock_value", ["somlik tovar", "so'mlik tovar", "qancha tovar", "tovarimiz", "omborda qancha", "stock value", "сколько товар"]),
     ("stock", ["qoldiq", "tugay", "zaxira", "ombor", "stock", "остат"]),
 ]
 
@@ -148,6 +155,10 @@ def run_fallback(business, intent):
         data, card = tools.forecast_summary(business)
         return (f"Keyingi 30 kunda taxminan {money(data['expected_revenue_next_30d_som'])} so'm tushum kutilmoqda "
                 f"(80% oraliq {money(data['revenue_range_80pct'][0])} – {money(data['revenue_range_80pct'][1])} so'm)."), [card], ["forecast_summary"]
+    if intent == "stock_value":
+        data, card = tools.inventory_summary(business)
+        return (f"Omborda sotish narxida {money(data['stock_value_at_selling_price_som'])} so'mlik tovar bor "
+                f"(tannarxi {money(data['stock_value_at_cost_som'])} so'm)."), [card], ["inventory_summary"]
     if intent == "stock":
         data, card = tools.list_recommendations(business, "low_stock")
         if not data["recommendations"]:

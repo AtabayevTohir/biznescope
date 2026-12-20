@@ -270,8 +270,9 @@ class AnthropicProvider:
         text = "".join(b.get("text", "") for b in content if b.get("type") == "text").strip()
         calls = [{"id": b["id"], "name": b["name"], "args": b.get("input") or {}}
                  for b in content if b.get("type") == "tool_use"]
-        if not content:
-            raise AIError("AI javob bermadi")
+        if not text and not calls:
+            log.warning("Anthropic empty turn, stop_reason=%s", data.get("stop_reason"))
+            content = None  # never replay an empty assistant turn
         return {"role": "assistant", "text": text, "tool_calls": calls, "raw": content}
 
     def extract_json(self, prompt, image_bytes, mime, schema):

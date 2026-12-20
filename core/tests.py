@@ -642,3 +642,45 @@ class AnthropicChainTests(TestCase):
         env = {"GEMINI_API_KEY": "g", "ANTHROPIC_API_KEY": "", "AI_PROVIDER": "anthropic,gemini"}
         with mock.patch.dict(os.environ, env):
             self.assertIsInstance(p.get_provider(), p.GeminiProvider)
+
+
+class InventoryToolTests(TestCase):
+    def test_inventory_summary_values(self):
+        from core.ai import tools
+        _, b = make_shop("inv")
+        make_product(b, "A", stock=10, price=100000, cost=60000)
+        make_product(b, "B", stock=0)
+        make_product(b, "C", stock=3, price=50000, cost=30000)
+        data, card = tools.inventory_summary(b)
+        self.assertEqual(data["stock_value_at_selling_price_som"], 1150000)
+        self.assertEqual(data["stock_value_at_cost_som"], 690000)
+        self.assertEqual(data["out_of_stock_count"], 1)
+        self.assertEqual(data["low_stock"], ["Mahsulot C"])
+        self.assertEqual(card["type"], "stats")
+        self.assertIn("inventory_summary", [d["name"] for d in tools.declarations()])
+
+    def test_stock_value_question_fallback(self):
+        from core.ai import agent
+        self.assertEqual(agent.detect_intent("nichcha somlik tovarimiz bor sotiladigan"), "stock_value")
+        _, b = make_shop("inv2")
+        make_product(b, "A", stock=10, price=100000, cost=60000)
+        text, cards, used = agent.run_fallback(b, "stock_value")
+        self.assertIn("1 000 000", text)
+
+    def test_empty_turn_is_retried_then_falls_back(self):
+        from unittest import mock
+        from core.ai import agent, provider as ai
+        _, b = make_shop("inv3")
+        empty = {"role": "assistant", "text": "", "tool_calls": [], "raw": None}
+
+        class P:
+            name = "anthropic"
+            calls = 0
+            def chat(self, *a):
+                P.calls += 1
+                return empty
+
+        with mock.patch.object(ai, "get_provider", lambda: P()):
+            with self.assertRaises(ai.AIError):
+                agent.run_llm(b, "salom")
+        self.assertEqual(P.calls, 2)

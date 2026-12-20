@@ -247,12 +247,40 @@ def draft_purchase_order(business, items=None, note=""):
                   "total": data["total_cost_som"], "link": reverse("po_detail", args=[po.pk])}
 
 
+def inventory_summary(business):
+    """Value of the goods on the shelf: at cost (money tied up) and at selling price (what it can bring in)."""
+    products = list(business.products.filter(is_active=True))
+    in_stock = [p for p in products if p.stock_quantity > 0]
+    at_cost = sum(p.stock_quantity * p.purchase_cost for p in in_stock)
+    at_price = sum(p.stock_quantity * p.selling_price for p in in_stock)
+    out = [p.name for p in products if p.stock_quantity <= 0]
+    low = [p.name for p in in_stock if p.stock_quantity <= p.min_stock]
+    biggest = sorted(in_stock, key=lambda p: p.stock_quantity * p.purchase_cost, reverse=True)[:5]
+    data = {"products_total": len(products), "products_in_stock": len(in_stock), "units_in_stock": sum(p.stock_quantity for p in in_stock),
+            "stock_value_at_cost_som": r0(at_cost), "stock_value_at_selling_price_som": r0(at_price),
+            "possible_gross_profit_som": r0(at_price - at_cost),
+            "out_of_stock": out[:10], "out_of_stock_count": len(out), "low_stock": low[:10], "low_stock_count": len(low),
+            "most_money_tied_up": [{"product": p.name, "units": p.stock_quantity, "value_at_cost_som": r0(p.stock_quantity * p.purchase_cost)}
+                                   for p in biggest]}
+    items = [{"label": "Sotish narxida", "value": data["stock_value_at_selling_price_som"], "fmt": "som",
+              "sub": f"{data['units_in_stock']} dona, {len(in_stock)} mahsulot"},
+             {"label": "Tannarxda", "value": data["stock_value_at_cost_som"], "fmt": "som", "sub": "omborga tikilgan pul"},
+             {"label": "Tugagan", "value": len(out), "fmt": "int", "sub": f"kam qolgan: {len(low)}"}]
+    return data, {"type": "stats", "title": "Ombordagi tovar", "items": items,
+                  "source": "mahsulotlar qoldig'i", "link": reverse("products")}
+
+
 # ------------------------------------------------------------------ registry
 
 TOOLS = [
     {"name": "get_overview", "fn": get_overview,
      "description": "Revenue, gross profit, margin, orders, average check and change vs the previous period for the shop.",
      "parameters": {"type": "object", "properties": {"period": {"type": "string", "enum": PERIOD_ENUM}}}},
+    {"name": "inventory_summary", "fn": inventory_summary,
+     "description": "Goods on the shelf now: total value at selling price and at cost (money tied up), units, "
+                    "out-of-stock and low-stock products, and which products hold the most money. "
+                    "Use for questions like 'how much stock do we have', 'qancha tovarimiz bor', 'omborda qancha pul turibdi'.",
+     "parameters": {"type": "object", "properties": {}}},
     {"name": "top_products", "fn": top_products,
      "description": "Rank products by revenue, gross profit or units sold in a period. Use order=bottom for the weakest products.",
      "parameters": {"type": "object", "properties": {
