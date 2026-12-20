@@ -1,0 +1,25 @@
+{% load biz %}{% with sec=nav|section url=request.resolver_match.url_name tab=request.GET.tab %}
+{% if sec == "sell" %}
+<div class="mk-tabs sec-tabs">
+  <a href="{% url 'pos' %}" class="{% if nav == 'pos' %}on{% endif %}"><i data-lucide="scan-barcode"></i>Kassa</a>
+  <a href="{% url 'notebook' %}" class="{% if nav == 'notebook' %}on{% endif %}"><i data-lucide="notebook-pen"></i>Daftar rasmi</a>
+  <a href="{% url 'sales' %}" class="{% if nav == 'sales' %}on{% endif %}"><i data-lucide="receipt-text"></i>Savdolar tarixi</a>
+  <a href="{% url 'import' %}" class="{% if nav == 'import' %}on{% endif %}"><i data-lucide="file-up"></i>Fayldan yuklash</a>
+</div>
+{% elif sec == "advice" %}
+<div class="mk-tabs sec-tabs">
+  <a href="{% url 'recommendations' %}" class="{% if nav == 'recs' %}on{% endif %}"><i data-lucide="list-checks"></i>Maslahatlar{% if rec_count %}<span class="count">{{ rec_count }}</span>{% endif %}</a>
+  <a href="{% url 'po_list' %}" class="{% if nav == 'po' %}on{% endif %}"><i data-lucide="clipboard-list"></i>Buyurtmalar</a>
+  <a href="{% url 'forecast' %}" class="{% if nav == 'forecast' %}on{% endif %}"><i data-lucide="trending-up"></i>Prognoz</a>
+</div>
+{% elif sec == "market" %}
+<div class="mk-tabs sec-tabs">
+  <a href="{% url 'market' %}?tab=sell" class="{% if url == 'market' and tab != 'buy' %}on{% endif %}"><i data-lucide="package-search"></i>Sotuvdagi tovarlar</a>
+  <a href="{% url 'market' %}?tab=buy" class="{% if url == 'market' and tab == 'buy' %}on{% endif %}"><i data-lucide="shopping-basket"></i>Xarid so'rovlari</a>
+  <a href="{% url 'market_mine' %}" class="{% if url == 'market_mine' or url == 'listing_create' or url == 'listing_edit' %}on{% endif %}"><i data-lucide="megaphone"></i>E'lonlarim</a>
+  <a href="{% url 'deals' %}" class="{% if url == 'deals' or url == 'deal_room' %}on{% endif %}"><i data-lucide="handshake"></i>Bitimlar{% if market_count %}<span class="count hot">{{ market_count }}</span>{% endif %}</a>
+  <a href="{% url 'matching' %}" class="{% if nav == 'matching' %}on{% endif %}"><i data-lucide="users"></i>Hamkorlar</a>
+  <a href="{% url 'ranking' %}" class="{% if nav == 'ranking' %}on{% endif %}"><i data-lucide="bar-chart-3"></i>Reyting</a>
+</div>
+{% endif %}
+{% endwith %}

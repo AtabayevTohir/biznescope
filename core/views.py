@@ -1,4 +1,5 @@
 import csv
+import math
 from datetime import timedelta
 from functools import wraps
 
@@ -144,10 +145,40 @@ def dashboard(request):
                             f"Narx va yetkazish muddatini yozib yuboring. — {b.name}")
             r["tg"] = "https://t.me/share/url?url=" + quote(" ") + "&text=" + quote(r["msg"])
     partner_moves = {"slow": slow[:3], "low": low[:3]}
+
+    # "Bugun nima qilish kerak": at most four plain tasks, each with one button
+    from .services import market as mk
+    tasks = []
+    for r in runway_rows[:2]:
+        if not r["near"]:
+            break
+        p, m = r["p"], r["m"]
+        need = max(1, math.ceil((m.get("daily_forecast") or 0) * (lead + b.order_cycle_days) - p.stock_quantity))
+        dl = m["days_left"]
+        tasks.append({"tone": "red" if r["urgent"] else "amber", "icon": "package-x",
+                      "title": f"{p.name} {'bugun' if dl < 1 else str(round(dl)) + ' kunda'} tugaydi",
+                      "text": f"Mol kelishiga {lead} kun. Taxminan {need} {p.unit} buyurtma bering",
+                      "cta": "Buyurtma tayyorlash", "post": reverse("po_create"),
+                      "alt": "Bozordan topish", "alt_link": reverse("market") + "?tab=sell&q=" + p.name})
+    waiting = len(mk.needs_action(b))
+    if waiting:
+        tasks.append({"tone": "blue", "icon": "handshake", "title": f"{waiting} ta bitim javobingizni kutmoqda",
+                      "text": "Bozordagi taklif yoki xabarlar", "cta": "Ko'rish", "link": reverse("deals")})
+    if slow:
+        r = slow[0]
+        a = r["advice"]
+        tasks.append({"tone": "amber", "icon": "package-open",
+                      "title": f"{r['p'].name}: {r['tied'] / 1e6:.1f} mln so'm muzlab turibdi".replace(".", ","),
+                      "text": (a["text"] if a else "Sotilmayapti. Bozorga chiqaring yoki chegirma qiling"),
+                      "cta": "Sotuvga chiqarish", "link": reverse("listing_create") + f"?product={r['p'].pk}"})
+    if not tasks:
+        tasks.append({"tone": "green", "icon": "circle-check", "title": "Bugun shoshilinch ish yo'q",
+                      "text": "Zaxira yetarli, ochiq bitim yo'q", "cta": "Maslahatlar", "link": reverse("recommendations")})
+    tasks = tasks[:4]
     from core.ai.agent import SUGGESTIONS
     return render(request, "core/dashboard.html", {
         "d": data, "periods": analytics.PERIODS, "period": period, "series": series, "pm": pm,
-        "moves": partner_moves, "outlook": outlook, "conf": conf, "hist_days": hist_days, "smooth_w": smooth_w, "runway_rows": runway_rows[:6], "sold_out": sold_out, "at_risk": at_risk,
+        "moves": partner_moves, "tasks": tasks, "outlook": outlook, "conf": conf, "hist_days": hist_days, "smooth_w": smooth_w, "runway_rows": runway_rows[:6], "sold_out": sold_out, "at_risk": at_risk,
         "insight": insight, "sparks": sparks, "suggestions": SUGGESTIONS, "last_sale": data["recent"][0] if data["recent"] else None,
         "nav": "dashboard"})
 

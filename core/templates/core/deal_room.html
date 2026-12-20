@@ -4,7 +4,6 @@
 <div class="page-head">
   <div><h1>{{ d.title }}</h1><p class="sub"><span class="mono">{{ d.number }}</span> · {% if role == 'buyer' %}Sotuvchi{% else %}Xaridor{% endif %}: <b>{{ other_name }}</b> · {{ other.get_region_display }} · {% if completed %}{{ completed }} ta yakunlangan bitim{% else %}platformada yangi{% endif %}</p></div>
 </div>
-{% include "core/_market_tabs.html" with active="deals" %}
 
 {% if cur >= 0 %}
 <div class="stepper">

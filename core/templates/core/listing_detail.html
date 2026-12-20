@@ -5,7 +5,6 @@
   <div><h1>{{ l.title }}</h1><p class="sub"><span class="tag {% if l.kind == 'buy' %}amber{% endif %}">{{ l.get_kind_display }}</span> · {{ seller_name }} · {{ l.business.get_region_display }}</p></div>
   {% if own %}<div class="head-actions"><a class="btn" href="{% url 'listing_edit' l.pk %}"><i data-lucide="pencil"></i>Tahrirlash</a></div>{% endif %}
 </div>
-{% include "core/_market_tabs.html" with active=l.kind %}
 <div class="grid g-main">
   <div class="stack">
     <div class="card card-pad">

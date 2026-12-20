@@ -1,5 +1,5 @@
 {% extends "core/app.html" %}{% load biz static %}
-{% block title %}Dashboard{% endblock %}
+{% block title %}Bosh sahifa{% endblock %}
 {% block page %}
 <div class="page-head">
   <div>
@@ -10,33 +10,35 @@
     <div class="seg" role="tablist" aria-label="Davr" data-glass id="period-seg">
       {% for code, label, days in periods %}<a role="tab" href="?period={{ code }}" class="{% if code == period %}on{% endif %}">{{ label }}</a>{% endfor %}
     </div>
-    <a class="btn" href="{% url 'pos' %}"><i data-lucide="scan-barcode"></i>Kassa</a>
     <a class="btn btn-primary" href="{% url 'sale_create' %}"><i data-lucide="plus"></i>Savdo qo'shish</a>
   </div>
 </div>
 
-{% if last_sale %}
-<a class="ticker" href="{% url 'sales' %}">
-  <span class="tk-label"><span class="dot green"></span>Oxirgi savdo</span>
-  <span class="tk-text"><b>{{ last_sale.product.name }}</b> · {{ last_sale.quantity }} {{ last_sale.product.unit }} · <span class="mono">{{ last_sale.total_revenue|compact }} so'm</span></span>
-  <span class="tk-time mono">{{ last_sale.date|uzdate:"short" }}</span>
-</a>
-{% endif %}
-
 <form class="askbar ask-lg" action="{% url 'assistant' %}" method="get">
   <span class="ask-mark">B</span>
-  <input name="q" maxlength="300" placeholder="Savol bering: kelasi oy savdo qancha bo'ladi?" aria-label="Yordamchiga savol">
+  <input name="q" maxlength="300" placeholder="Yordamchidan so'rang: kelasi oy savdo qancha bo'ladi?" aria-label="Yordamchiga savol">
   <button class="btn btn-primary ask-go" type="submit" aria-label="So'rash"><i data-lucide="arrow-right"></i></button>
 </form>
-<div class="chips">
-  <span class="muted">Masalan:</span>
-  {% for s in suggestions %}<a class="chip" href="{% url 'assistant' %}?q={{ s.text|urlencode }}">{{ s.text }}</a>{% endfor %}
-  <a class="chip" href="{% url 'assistant' %}?q={{ "Omborda qancha so'mlik tovar bor?"|urlencode }}">Omborda qancha tovar bor?</a>
-</div>
+<section class="today">
+  <h2 class="today-h">Bugun nima qilish kerak</h2>
+  <div class="tasks">
+    {% for t in tasks %}
+    <div class="task {{ t.tone }}">
+      <span class="task-ic"><i data-lucide="{{ t.icon }}"></i></span>
+      <div class="task-body"><b>{{ t.title }}</b><span>{{ t.text }}</span></div>
+      <div class="task-act">
+        {% if t.alt %}<a class="btn btn-sm btn-ghost" href="{{ t.alt_link }}">{{ t.alt }}</a>{% endif %}
+        {% if t.post %}<form method="post" action="{{ t.post }}">{% csrf_token %}<button class="btn btn-sm btn-primary" type="submit">{{ t.cta }}</button></form>
+        {% else %}<a class="btn btn-sm btn-primary" href="{{ t.link }}">{{ t.cta }}</a>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
 
-<section class="grid g-stats" data-swap="kpis">
+<section class="grid g-kpi mt-16" data-swap="kpis">
   <div class="card stat kpi">
-    <div class="stat-label">Tushum · {{ d.period_label }}</div>
+    <div class="stat-label"><span class="kpi-ic green"><i data-lucide="wallet"></i></span>Tushum · {{ d.period_label }}</div>
     <div class="stat-value"><span data-count="{{ d.revenue|css }}" data-key="revenue" data-fmt="compact">{{ d.revenue|compact }}</span><small>so'm</small></div>
     <div class="kpi-sub">{{ d.units|num0 }} dona sotildi</div>
     <div class="kpi-foot">
@@ -45,7 +47,7 @@
     </div>
   </div>
   <div class="card stat kpi">
-    <div class="stat-label">Yalpi foyda</div>
+    <div class="stat-label"><span class="kpi-ic blue"><i data-lucide="coins"></i></span>Foyda</div>
     <div class="stat-value"><span data-count="{{ d.gross_profit|css }}" data-key="profit" data-fmt="compact">{{ d.gross_profit|compact }}</span><small>so'm</small></div>
     <div class="kpi-sub">marja {{ d.gross_margin|num1 }}%{% if d.net_profit is not None %} · sof foyda {{ d.net_profit|compact }}{% endif %}</div>
     <div class="kpi-foot">
@@ -54,21 +56,12 @@
     </div>
   </div>
   <div class="card stat kpi key">
-    <div class="stat-label">Keyingi 30 kun prognozi</div>
+    <div class="stat-label"><span class="kpi-ic amber"><i data-lucide="trending-up"></i></span>Keyingi 30 kun</div>
     <div class="stat-value"><span data-count="{{ outlook.revenue|css }}" data-key="forecast" data-fmt="compact">{{ outlook.revenue|compact }}</span><small>so'm</small></div>
     <div class="kpi-sub">oraliq {{ outlook.revenue_low|compact }} – {{ outlook.revenue_high|compact }}</div>
     <div class="kpi-foot">
       {% if conf is not None %}<span class="pill">ishonch {{ conf }}%</span>{% endif %}
       <svg class="spark" data-spark="{{ sparks.forecast|json_safe }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"></svg>
-    </div>
-  </div>
-  <div class="card stat kpi">
-    <div class="stat-label">Buyurtmalar</div>
-    <div class="stat-value"><span data-count="{{ d.orders|css }}" data-key="orders" data-fmt="int">{{ d.orders|num0 }}</span></div>
-    <div class="kpi-sub">o'rtacha chek {{ d.aov|compact }} so'm</div>
-    <div class="kpi-foot">
-      {% if d.orders_growth is not None %}<span class="pill {% if d.orders_growth >= 0 %}up{% else %}down{% endif %}"><i data-lucide="{% if d.orders_growth >= 0 %}trending-up{% else %}trending-down{% endif %}"></i>{{ d.orders_growth|num1 }}%</span>{% endif %}
-      <svg class="spark" data-spark="{{ sparks.orders|json_safe }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"></svg>
     </div>
   </div>
 </section>
@@ -115,86 +108,6 @@
   </div>
 </section>
 
-<div class="insight mt-16" data-swap="insight">
-  <span class="ask-mark">B</span>
-  <p>
-    Keyingi 30 kunda <b>{{ insight.forecast|compact }} so'm</b> tushum kutilmoqda{% if insight.conf is not None %} (ishonch {{ insight.conf }}%){% endif %}{% if insight.trend is not None %}, bu {% if insight.trend >= 0 %}hozirgidan {{ insight.trend|num1 }}% ko'p{% else %}hozirgidan {{ insight.trend|floatformat:1|cut:"-" }}% kam{% endif %}{% endif %}.
-    {% if insight.first %}Eng shoshilinch: <b>{{ insight.first.p.name }}</b> {% if insight.first.m.days_left < 1 %}bugun tugaydi{% else %}{{ insight.first.m.days_left|floatformat:0 }} kunda tugaydi{% endif %}, yetkazish esa {{ current_business.lead_time_days }} kun — bugun buyurtma bering.{% else %}Hozircha hech bir mahsulot yetkazish muddatidan oldin tugamaydi.{% endif %}
-  </p>
-  <div class="insight-actions">
-    {% if insight.first %}<form method="post" action="{% url 'po_create' %}">{% csrf_token %}<button class="btn btn-sm btn-primary" type="submit"><i data-lucide="clipboard-list"></i>Buyurtma qoralamasi</button></form>{% endif %}
-    <a class="btn btn-sm" href="{% url 'assistant' %}?q={{ "Keyingi oyga nimalarni buyurtma qilay?"|urlencode }}"><i data-lucide="messages-square"></i>Batafsil</a>
-  </div>
-</div>
-
-{% if moves.slow or moves.low %}
-<section class="card moves-card mt-16">
-  <div class="card-head">
-    <h2>Hamkor bilan hal qiling</h2>
-    <a class="meta" href="{% url 'matching' %}">hamkorlar</a>
-  </div>
-  <div class="moves">
-    <div class="moves-col">
-      <div class="moves-h"><span class="dot"></span>Sekin sotilayotgan, pul muzlab turibdi</div>
-      {% for item in moves.slow %}{% include "core/_partner_move.html" with kind="slow" %}{% empty %}<p class="muted moves-empty">Hamma tovar yaxshi aylanmoqda</p>{% endfor %}
-    </div>
-    <div class="moves-col">
-      <div class="moves-h"><span class="dot p1"></span>Tez tugayapti</div>
-      {% for item in moves.low %}{% include "core/_partner_move.html" with kind="low" %}{% empty %}<p class="muted moves-empty">Yaqin kunlarda hech narsa tugamaydi</p>{% endfor %}
-    </div>
-  </div>
-</section>
-{% endif %}
-
-<section class="grid g-3 mt-16" data-swap="bottom">
-  <div class="card">
-    <div class="card-head"><h2>Eng ko'p tushum</h2><span class="meta">{{ d.period_label }}</span></div>
-    <div class="card-body">
-      {% if d.top_products %}
-      <div class="rank-list">
-        {% with top=d.top_products.0.rev %}
-        {% for p in d.top_products %}
-        <div class="rank-row">
-          <span class="name">{{ p.product__name }}</span><span class="val">{{ p.rev|compact }}</span>
-          <div class="bar"><span style="width:{{ p.rev|pct_of:top|css }}%"></span></div>
-        </div>
-        {% endfor %}
-        {% endwith %}
-      </div>
-      {% else %}
-      <div class="empty"><i data-lucide="inbox"></i><p>Bu davrda savdo yo'q</p></div>
-      {% endif %}
-    </div>
-  </div>
-  <div class="card">
-    <div class="card-head"><h2>Kategoriyalar</h2><span class="meta">ulush</span></div>
-    <div class="card-body">
-      <div class="rank-list">
-        {% for c in d.categories %}
-        <div class="rank-row">
-          <span class="name">{{ c.name }}</span><span class="val">{{ c.share|num1 }}%</span>
-          <div class="bar"><span style="width:{{ c.share|css }}%"></span></div>
-        </div>
-        {% empty %}<p class="muted">Ma'lumot yo'q</p>{% endfor %}
-      </div>
-    </div>
-  </div>
-  <div class="card">
-    <div class="card-head"><h2>Oxirgi savdolar</h2><a class="meta" href="{% url 'sales' %}">hammasi</a></div>
-    <div class="table-wrap">
-      <table class="t">
-        <tbody>
-        {% for s in d.recent %}
-          <tr>
-            <td class="name-cell"><b>{{ s.product.name }}</b><span>{{ s.date|uzdate:"short" }} · {{ s.quantity }} {{ s.product.unit }}</span></td>
-            <td class="r num mono">{{ s.total_revenue|money }}</td>
-          </tr>
-        {% empty %}<tr><td class="muted">Hali savdo yo'q</td></tr>{% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-</section>
 {% endblock %}
 {% block scripts %}
 <script src="{% vstatic 'core/vendor/chart.umd.js' %}"></script>

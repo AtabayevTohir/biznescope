@@ -185,3 +185,19 @@ def vstatic(path):
     from django.conf import settings
     from django.templatetags.static import static
     return f"{static(path)}?v={settings.STATIC_VERSION}"
+
+
+# Six menu items; each groups a few pages that share a tab bar at the top
+SECTIONS = {
+    "sell": {"pos", "notebook", "sales", "import"},
+    "advice": {"recs", "po", "forecast"},
+    "market": {"market", "matching", "ranking"},
+}
+
+
+@register.filter
+def section(nav):
+    for name, navs in SECTIONS.items():
+        if nav in navs:
+            return name
+    return nav

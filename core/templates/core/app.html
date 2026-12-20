@@ -1,29 +1,17 @@
-{% extends "core/base.html" %}
+{% extends "core/base.html" %}{% load biz %}
 {% block body %}
 <div class="shell">
   <aside class="side" id="side">
     <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">B</span><span class="brand-name">BIZNESCOPE</span></a>
     <div class="shop-chip"><b>{{ current_business.name }}</b><span>{{ current_business.get_business_type_display }} · {{ current_business.get_region_display }}</span></div>
 
-    <div class="nav-label">Do'kon</div>
-    <nav class="nav">
-      <a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}on{% endif %}"><i data-lucide="layout-dashboard"></i>Dashboard</a>
-      <a href="{% url 'pos' %}" class="{% if nav == 'pos' %}on{% endif %}"><i data-lucide="scan-barcode"></i>Kassa</a>
-      <a href="{% url 'notebook' %}" class="{% if nav == 'notebook' %}on{% endif %}"><i data-lucide="notebook-pen"></i>Daftar rasmi</a>
-      <a href="{% url 'sales' %}" class="{% if nav == 'sales' %}on{% endif %}"><i data-lucide="receipt-text"></i>Savdolar</a>
+    <nav class="nav nav-main">
+      <a href="{% url 'dashboard' %}" class="{% if nav == 'dashboard' %}on{% endif %}"><i data-lucide="house"></i>Bosh sahifa</a>
+      <a href="{% url 'pos' %}" class="{% if nav|section == 'sell' %}on{% endif %}"><i data-lucide="scan-barcode"></i>Sotish</a>
       <a href="{% url 'products' %}" class="{% if nav == 'products' %}on{% endif %}"><i data-lucide="package"></i>Mahsulotlar</a>
-      <a href="{% url 'po_list' %}" class="{% if nav == 'po' %}on{% endif %}"><i data-lucide="truck"></i>Buyurtmalar</a>
-      <a href="{% url 'market' %}" class="{% if nav == 'market' %}on{% endif %}"><i data-lucide="store"></i>Bozor{% if market_count %}<span class="count hot">{{ market_count }}</span>{% endif %}</a>
-      <a href="{% url 'import' %}" class="{% if nav == 'import' %}on{% endif %}"><i data-lucide="file-up"></i>Import</a>
-    </nav>
-
-    <div class="nav-label">Tahlil</div>
-    <nav class="nav">
-      <a href="{% url 'assistant' %}" class="{% if nav == 'assistant' %}on{% endif %}"><i data-lucide="messages-square"></i>Yordamchi</a>
-      <a href="{% url 'forecast' %}" class="{% if nav == 'forecast' %}on{% endif %}"><i data-lucide="trending-up"></i>Prognoz</a>
-      <a href="{% url 'recommendations' %}" class="{% if nav == 'recs' %}on{% endif %}"><i data-lucide="list-checks"></i>Tavsiyalar{% if rec_count %}<span class="count">{{ rec_count }}</span>{% endif %}</a>
-      <a href="{% url 'ranking' %}" class="{% if nav == 'ranking' %}on{% endif %}"><i data-lucide="bar-chart-3"></i>Hududiy reyting</a>
-      <a href="{% url 'matching' %}" class="{% if nav == 'matching' %}on{% endif %}"><i data-lucide="handshake"></i>Hamkorlar</a>
+      <a href="{% url 'recommendations' %}" class="{% if nav|section == 'advice' %}on{% endif %}"><i data-lucide="lightbulb"></i>Maslahatlar{% if rec_count %}<span class="count">{{ rec_count }}</span>{% endif %}</a>
+      <a href="{% url 'market' %}" class="{% if nav|section == 'market' %}on{% endif %}"><i data-lucide="store"></i>Bozor{% if market_count %}<span class="count hot">{{ market_count }}</span>{% endif %}</a>
+      <a href="{% url 'assistant' %}" class="{% if nav == 'assistant' %}on{% endif %}"><i data-lucide="sparkles"></i>Yordamchi</a>
     </nav>
 
     <div class="side-foot">
@@ -37,7 +25,7 @@
       <a class="brand" style="padding:0" href="{% url 'dashboard' %}"><span class="brand-mark">B</span><span class="brand-name">BIZNESCOPE</span></a>
       <button class="btn btn-ghost btn-sm" onclick="document.body.classList.toggle('nav-open')" aria-label="Menyu"><i data-lucide="menu"></i></button>
     </div>
-    {% block main %}<div class="page">{% block page %}{% endblock %}</div>{% endblock %}
+    {% block main %}<div class="page">{% include "core/_section_tabs.html" %}{% block page %}{% endblock %}</div>{% endblock %}
   </main>
 </div>
 {% endblock %}
