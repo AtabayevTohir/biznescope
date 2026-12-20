@@ -688,7 +688,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .hero h1.display { font-family: var(--display); font-weight: 400; font-size: 72px; line-height: 0.98; letter-spacing: -0.025em; }
 .lp-section h2.display { font-family: var(--display); font-weight: 400; font-size: 48px; line-height: 1.02; letter-spacing: -0.02em; }
 .chat-demo { margin-top: 40px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
-.chat-demo .bubble-u { justify-self: end; background: var(--raised); border: 1px solid var(--line); padding: 10px 14px; border-radius: 14px 14px 4px 14px; max-width: 80%; }
+.chat-demo .bubble-u { align-self: flex-end; justify-self: end; background: var(--raised); border: 1px solid var(--line); padding: 10px 14px; border-radius: 14px 14px 4px 14px; max-width: 80%; }
 
 @media (max-width: 1180px) {
   .nb-hero { grid-template-columns: minmax(0, 1fr); gap: 32px; }
