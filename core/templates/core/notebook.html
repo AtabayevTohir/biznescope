@@ -32,7 +32,7 @@
       <input type="file" name="photo" id="photo" accept="image/*" capture="environment">
       <div class="busy-overlay" id="busy"><div><span class="thinking"><span class="live"></span></span>Qo'lyozma o'qilmoqda, 10–20 soniya…</div></div>
     </label>
-    {% if not ai_ready %}<div class="notice warn mt-16"><i data-lucide="key-round"></i><div><b>AI kaliti ulanmagan.</b> Rasmni o'qish uchun Vercel sozlamalarida <span class="mono">GEMINI_API_KEY</span> qo'shilishi kerak.</div></div>{% endif %}
+    {% if not ai_ready %}<div class="notice warn mt-16"><i data-lucide="key-round"></i><div><b>AI kaliti ulanmagan.</b> Rasmni o'qish uchun Vercel sozlamalarida <span class="mono">ANTHROPIC_API_KEY</span> yoki <span class="mono">GEMINI_API_KEY</span> qo'shilishi kerak.</div></div>{% endif %}
   </form>
 </section>
 {% else %}

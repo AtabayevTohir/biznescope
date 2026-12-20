@@ -1,7 +1,10 @@
 """LLM provider abstraction.
 
-AI_PROVIDER=gemini (default)  -> Google Gemini generateContent REST API (GEMINI_API_KEY, GEMINI_MODEL)
-AI_PROVIDER=openai_compat     -> any OpenAI-compatible chat API, e.g. xAI Grok (AI_API_KEY, AI_MODEL, AI_BASE_URL)
+AI_PROVIDER is an ordered list; every provider with a key is tried in that order, so the next one is a backup.
+Default: "anthropic,gemini".
+  anthropic      -> Claude Messages API (ANTHROPIC_API_KEY, ANTHROPIC_MODEL, default claude-haiku-5-5)
+  gemini         -> Google Gemini generateContent REST API (GEMINI_API_KEY, GEMINI_MODEL)
+  openai_compat  -> any OpenAI-compatible chat API, e.g. xAI Grok (AI_API_KEY, AI_MODEL, AI_BASE_URL)
 
 Only the standard library is used (urllib), so the serverless bundle stays small. Keys are read from the
 environment on the server and never reach the browser.
@@ -216,13 +219,133 @@ class OpenAICompatProvider:
             raise AIError("Rasmdan ma'lumot o'qib bo'lmadi")
 
 
+class AnthropicProvider:
+    name = "anthropic"
+    URL = "https://api.anthropic.com/v1/messages"
+    IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
+
+    def __init__(self):
+        self.key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        self.model = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5").strip()
+        if not self.key:
+            raise AINotConfigured("ANTHROPIC_API_KEY sozlanmagan")
+
+    def _headers(self):
+        return {"x-api-key": self.key, "anthropic-version": "2023-06-01"}
+
+    def _call(self, body):
+        last = None
+        for attempt in range(2):
+            try:
+                return _post(self.URL, body, self._headers())
+            except AIError as e:
+                last = e
+                if e.status not in (500, 502, 503, 504, 529):
+                    raise
+                time.sleep(1.5 * (attempt + 1))
+        raise last
+
+    @staticmethod
+    def _messages(messages):
+        out = []
+        for m in messages:
+            if m["role"] == "user":
+                out.append({"role": "user", "content": m["text"]})
+            elif m["role"] == "assistant":
+                # Echo the model's own content blocks verbatim (keeps tool_use ids and any thinking blocks intact).
+                out.append({"role": "assistant", "content": m.get("raw") or m.get("text") or "..."})
+            elif m["role"] == "tool":
+                out.append({"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": r["id"], "content": json.dumps(r["result"], default=str)}
+                    for r in m["results"]]})
+        return out
+
+    def chat(self, system, messages, tools):
+        body = {"model": self.model, "max_tokens": 1200, "system": system, "messages": self._messages(messages)}
+        if tools:
+            body["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]}
+                             for t in tools]
+        data = self._call(body)
+        content = data.get("content") or []
+        text = "".join(b.get("text", "") for b in content if b.get("type") == "text").strip()
+        calls = [{"id": b["id"], "name": b["name"], "args": b.get("input") or {}}
+                 for b in content if b.get("type") == "tool_use"]
+        if not content:
+            raise AIError("AI javob bermadi")
+        return {"role": "assistant", "text": text, "tool_calls": calls, "raw": content}
+
+    def extract_json(self, prompt, image_bytes, mime, schema):
+        if mime not in self.IMAGE_TYPES:
+            raise AIError("Bu rasm formati qo'llanmaydi", 415)  # e.g. HEIC: the next provider takes it
+        # A forced tool call is the reliable way to get JSON that matches the schema.
+        body = {"model": self.model, "max_tokens": 4000,
+                "tools": [{"name": "save_notebook", "description": "Save the lines read from the page",
+                           "input_schema": schema}],
+                "tool_choice": {"type": "tool", "name": "save_notebook"},
+                "messages": [{"role": "user", "content": [
+                    {"type": "image", "source": {"type": "base64", "media_type": mime,
+                                                 "data": base64.b64encode(image_bytes).decode()}},
+                    {"type": "text", "text": prompt}]}]}
+        data = self._call(body)
+        for b in data.get("content") or []:
+            if b.get("type") == "tool_use" and isinstance(b.get("input"), dict):
+                return b["input"]
+        raise AIError("Rasmdan ma'lumot o'qib bo'lmadi")
+
+
+class ChainProvider:
+    """Tries providers in order until one answers, then stays on it for the rest of the request
+    (message history from one provider cannot be replayed to another)."""
+
+    def __init__(self, providers):
+        self.providers = providers
+        self.active = None
+
+    @property
+    def name(self):
+        return (self.active or self.providers[0]).name
+
+    def _run(self, method, *args):
+        if self.active:
+            return getattr(self.active, method)(*args)
+        last = None
+        for prov in self.providers:
+            try:
+                out = getattr(prov, method)(*args)
+                if prov is not self.providers[0]:
+                    log.warning("AI backup used: %s -> %s (%s)", self.providers[0].name, prov.name, last)
+                self.active = prov
+                return out
+            except AIError as e:
+                last = e
+        raise last
+
+    def chat(self, system, messages, tools):
+        return self._run("chat", system, messages, tools)
+
+    def extract_json(self, prompt, image_bytes, mime, schema):
+        return self._run("extract_json", prompt, image_bytes, mime, schema)
+
+
+PROVIDERS = {"anthropic": AnthropicProvider, "gemini": GeminiProvider, "openai_compat": OpenAICompatProvider}
+
+
 def get_provider():
-    name = os.environ.get("AI_PROVIDER", "gemini").strip().lower()
-    if name in ("none", "off", ""):
+    raw = os.environ.get("AI_PROVIDER", "anthropic,gemini").strip().lower()
+    if raw in ("none", "off", ""):
         raise AINotConfigured("AI o'chirilgan")
-    if name == "openai_compat":
-        return OpenAICompatProvider()
-    return GeminiProvider()
+    order = [n.strip() for n in raw.split(",") if n.strip() in PROVIDERS]
+    # Any other configured provider becomes a backup after the ones listed.
+    order += [n for n in ("anthropic", "gemini") if n not in order]
+    providers = []
+    for n in order:
+        try:
+            providers.append(PROVIDERS[n]())
+        except AINotConfigured:
+            continue
+    if not providers:
+        raise AINotConfigured("AI kaliti sozlanmagan")
+    return providers[0] if len(providers) == 1 else ChainProvider(providers)
 
 
 def is_configured():

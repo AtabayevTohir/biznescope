@@ -128,9 +128,10 @@ core/static/core/             app.css, charts.js, vendor/ (Chart.js, lucide, htm
 ### Setup
 | Variable | Value |
 |---|---|
-| `GEMINI_API_KEY` | free key from aistudio.google.com |
+| `ANTHROPIC_API_KEY` | main model, Claude Haiku 5.5 (`ANTHROPIC_MODEL`, default `claude-haiku-5-5`), prepaid credits from platform.claude.com |
+| `GEMINI_API_KEY` | free key from aistudio.google.com, used as the automatic backup |
 | `GEMINI_MODEL` | optional, default `gemini-flash-latest` |
-| `AI_PROVIDER` | `gemini` (default) or `openai_compat` for Grok / other OpenAI-compatible APIs (`AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`, default `https://api.x.ai/v1`) |
+| `AI_PROVIDER` | ordered list, default `anthropic,gemini`: the first provider that answers is used for the whole request. Also `openai_compat` for Grok / other OpenAI-compatible APIs (`AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`, default `https://api.x.ai/v1`) |
 
 Without a key, the assistant still answers the quick questions through a deterministic path ("tayyor tahlil rejimi"), so the demo keeps working if the API is down or the venue Wi-Fi drops. Photo reading needs a key.
 

@@ -105,7 +105,7 @@ def extract(business, data):
     try:
         result = ai.get_provider().extract_json(PROMPT.format(catalog=catalog), data, mime, SCHEMA)
     except ai.AINotConfigured:
-        raise NotebookError("AI kaliti ulanmagan. Sozlamalarda GEMINI_API_KEY qo'shilishi kerak")
+        raise NotebookError("AI kaliti ulanmagan. Vercel sozlamalarida ANTHROPIC_API_KEY yoki GEMINI_API_KEY qo'shilishi kerak")
     except ai.AIError as e:
         raise NotebookError(str(e))
     page_date = _date(result.get("page_date"), today())

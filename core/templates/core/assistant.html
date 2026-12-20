@@ -4,7 +4,7 @@
 <div class="asst {% if not history %}is-empty{% endif %}" id="asst">
   <div class="asst-bar">
     <div class="ttl"><i data-lucide="messages-square"></i>Yordamchi
-      {% if not ai_ready %}<span class="tag amber" title="GEMINI_API_KEY sozlanmagan">Tayyor tahlil rejimi</span>{% endif %}</div>
+      {% if not ai_ready %}<span class="tag amber" title="AI kaliti sozlanmagan">Tayyor tahlil rejimi</span>{% endif %}</div>
     <div style="display:flex; gap:12px; align-items:center">
       <span class="meta hide-sm">ma'lumot {{ last_sale|uzdate:"short" }} gacha</span>
       <form method="post" action="{% url 'assistant_clear' %}" id="clear-form" class="{% if not history %}hide{% endif %}">{% csrf_token %}

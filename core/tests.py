@@ -562,3 +562,83 @@ class GeminiFallbackTests(TestCase):
             with self.assertRaises(p.AIError):
                 prov.chat("sys", [{"role": "user", "text": "hi"}], [])
         self.assertEqual(len(calls), 1)
+
+
+class AnthropicChainTests(TestCase):
+    def _env(self, **extra):
+        env = {"ANTHROPIC_API_KEY": "a", "GEMINI_API_KEY": "g", "AI_PROVIDER": "anthropic,gemini"}
+        env.update(extra)
+        return env
+
+    def test_haiku_tool_loop_round_trip(self):
+        import json, os
+        from unittest import mock
+        from core.ai import provider as p
+        sent = []
+        replies = [
+            {"content": [{"type": "text", "text": "Tekshiraman"},
+                         {"type": "tool_use", "id": "tu_1", "name": "get_overview", "input": {"period": "30d"}}]},
+            {"content": [{"type": "text", "text": "Tushum 10 mln so'm"}]},
+        ]
+
+        def fake_post(url, body, headers):
+            self.assertIn("anthropic.com", url)
+            self.assertEqual(headers["anthropic-version"], "2023-06-01")
+            sent.append(json.loads(json.dumps(body)))
+            return replies[len(sent) - 1]
+
+        with mock.patch.dict(os.environ, self._env()), mock.patch.object(p, "_post", fake_post):
+            prov = p.get_provider()
+            msgs = [{"role": "user", "text": "Qanday?"}]
+            tools = [{"name": "get_overview", "description": "d", "parameters": {"type": "object", "properties": {}}}]
+            r1 = prov.chat("sys", msgs, tools)
+            self.assertEqual(r1["tool_calls"][0]["args"], {"period": "30d"})
+            msgs += [r1, {"role": "tool", "results": [{"id": "tu_1", "name": "get_overview", "result": {"x": 1}}]}]
+            r2 = prov.chat("sys", msgs, tools)
+        self.assertEqual(r2["text"], "Tushum 10 mln so'm")
+        self.assertEqual(prov.name, "anthropic")
+        second = sent[1]["messages"]
+        self.assertEqual(second[1]["content"][1]["type"], "tool_use")
+        self.assertEqual(second[2]["content"][0]["tool_use_id"], "tu_1")
+        self.assertEqual(sent[0]["tools"][0]["input_schema"]["type"], "object")
+
+    def test_falls_back_to_gemini_when_claude_fails(self):
+        import os
+        from unittest import mock
+        from core.ai import provider as p
+        ok = {"candidates": [{"content": {"role": "model", "parts": [{"text": "gemini javobi"}]}}]}
+
+        def fake_post(url, body, headers):
+            if "anthropic.com" in url:
+                raise p.AIError("auth", 401)
+            return ok
+
+        with mock.patch.dict(os.environ, self._env()), mock.patch.object(p, "_post", fake_post):
+            prov = p.get_provider()
+            out = prov.chat("sys", [{"role": "user", "text": "hi"}], [])
+        self.assertEqual(out["text"], "gemini javobi")
+        self.assertEqual(prov.name, "gemini")
+
+    def test_heic_photo_goes_to_gemini(self):
+        import os
+        from unittest import mock
+        from core.ai import provider as p
+        urls = []
+        ok = {"candidates": [{"content": {"parts": [{"text": '{"entries": []}'}]}}]}
+
+        def fake_post(url, body, headers):
+            urls.append(url)
+            return ok
+
+        with mock.patch.dict(os.environ, self._env()), mock.patch.object(p, "_post", fake_post):
+            out = p.get_provider().extract_json("read", b"x", "image/heic", {"type": "object"})
+        self.assertEqual(out, {"entries": []})
+        self.assertTrue(all("googleapis" in u for u in urls))
+
+    def test_single_key_needs_no_chain(self):
+        import os
+        from unittest import mock
+        from core.ai import provider as p
+        env = {"GEMINI_API_KEY": "g", "ANTHROPIC_API_KEY": "", "AI_PROVIDER": "anthropic,gemini"}
+        with mock.patch.dict(os.environ, env):
+            self.assertIsInstance(p.get_provider(), p.GeminiProvider)
