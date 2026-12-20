@@ -17,7 +17,17 @@ import math
 from datetime import timedelta
 
 import numpy as np
-import pandas as pd
+
+
+class _LazyPandas:
+    """pandas is the slowest import on a serverless cold start; load it on first use only."""
+    def __getattr__(self, name):
+        import pandas
+        globals()["pd"] = pandas
+        return getattr(pandas, name)
+
+
+pd = _LazyPandas()
 from django.db.models import Sum
 
 from core.models import Forecast, Product, StockoutDay
@@ -213,13 +223,23 @@ def run_forecasts(business):
     return out
 
 
-def realized_price(product, days=90):
-    """Average price actually paid recently (after discounts)."""
-    since = today() - timedelta(days=days)
-    agg = product.sales.filter(date__gte=since).aggregate(r=Sum("total_revenue"), q=Sum("quantity"))
-    if agg["q"]:
-        return float(agg["r"]) / agg["q"]
+def realized_price(product, days=90, recent=None):
+    """Average price actually paid recently (after discounts). `recent`: {product_id: (revenue, qty)} from recent_sales()."""
+    if recent is not None:
+        r, q = recent.get(product.id, (0, 0))
+    else:
+        since = today() - timedelta(days=days)
+        agg = product.sales.filter(date__gte=since).aggregate(r=Sum("total_revenue"), q=Sum("quantity"))
+        r, q = agg["r"], agg["q"]
+    if q:
+        return float(r) / q
     return float(product.selling_price)
+
+
+def recent_sales(business, days=90):
+    since = today() - timedelta(days=days)
+    rows = business.sales.filter(date__gte=since).values("product_id").annotate(r=Sum("total_revenue"), q=Sum("quantity"))
+    return {x["product_id"]: (x["r"], x["q"]) for x in rows}
 
 
 def business_outlook(business, ensure=True, history_days=90):
@@ -236,9 +256,10 @@ def business_outlook(business, ensure=True, history_days=90):
     total_rev = total_profit = 0.0
     rev_low_sq = 0.0
     rows = []
+    recent = recent_sales(business)
     for f in fcs:
         p = f.product
-        price = realized_price(p)
+        price = realized_price(p, recent=recent)
         cost = float(p.purchase_cost)
         d = np.array(f.daily[:horizon] + [0] * (horizon - len(f.daily)), dtype=float)
         rev_daily += d * price

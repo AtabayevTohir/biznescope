@@ -71,8 +71,8 @@
 <div class="notice mt-16"><i data-lucide="info"></i><div><b>Prognoz kafolat emas.</b> U o'tgan savdolardagi trend, hafta kunlari va mavsumga tayanadi. Yangi raqobatchi, narx o'zgarishi yoki kutilmagan voqealarni bilmaydi. Tovar tugagan kunlar o'qitishdan chiqariladi, salbiy qiymatlar nolga tenglanadi. Ishonch past bo'lsa, oraliqning yuqori chegarasiga qarab buyurtma bering.</div></div>
 {% endblock %}
 {% block scripts %}
-<script src="{% static 'core/vendor/chart.umd.js' %}"></script>
-<script src="{% static 'core/charts.js' %}"></script>
+<script src="{% vstatic 'core/vendor/chart.umd.js' %}"></script>
+<script src="{% vstatic 'core/charts.js' %}"></script>
 <script>
 (function(){
   const overall={{ o.chart|json_safe }};

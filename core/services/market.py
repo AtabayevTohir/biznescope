@@ -366,17 +366,18 @@ mark_seen = _seen
 # ------------------------------------------------------------------ what needs my attention
 
 def needs_action(business):
-    """Deals waiting for this business: answer an offer, ship, confirm receipt, or unread messages."""
+    """Deals waiting for this business: answer an offer, ship, confirm receipt, or unread messages (2 queries)."""
+    from django.db.models import F
     q = (Q(status="offer") & ~Q(terms_by=business)) | Q(status="accepted", seller=business) | Q(status="shipped", buyer=business)
     mine = Deal.objects.filter(Q(buyer=business) | Q(seller=business))
     ids = set(mine.filter(q).values_list("id", flat=True))
-    for d in mine.filter(status__in=Deal.OPEN).only("id", "buyer_id", "buyer_seen_at", "seller_seen_at"):
-        seen = d.buyer_seen_at if d.buyer_id == business.pk else d.seller_seen_at
-        new = DealEvent.objects.filter(deal_id=d.id).exclude(actor=business)
-        if seen:
-            new = new.filter(created_at__gt=seen)
-        if new.exists():
-            ids.add(d.id)
+    unread = (DealEvent.objects.filter(deal__in=mine.filter(status__in=Deal.OPEN)).exclude(actor=business)
+              .filter(Q(deal__buyer=business, deal__buyer_seen_at__isnull=True)
+                      | Q(deal__buyer=business, created_at__gt=F("deal__buyer_seen_at"))
+                      | Q(deal__seller=business, deal__seller_seen_at__isnull=True)
+                      | Q(deal__seller=business, created_at__gt=F("deal__seller_seen_at")))
+              .values_list("deal_id", flat=True).distinct())
+    ids.update(unread)
     return ids
 
 

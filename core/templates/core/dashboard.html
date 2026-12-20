@@ -197,10 +197,10 @@
 </section>
 {% endblock %}
 {% block scripts %}
-<script src="{% static 'core/vendor/chart.umd.js' %}"></script>
-<script src="{% static 'core/charts.js' %}"></script>
-<script src="{% static 'core/motion.js' %}"></script>
-<script src="{% static 'core/glass-seg.js' %}"></script>
+<script src="{% vstatic 'core/vendor/chart.umd.js' %}"></script>
+<script src="{% vstatic 'core/charts.js' %}"></script>
+<script src="{% vstatic 'core/motion.js' %}"></script>
+<script src="{% vstatic 'core/glass-seg.js' %}"></script>
 <script>
   // Period change without a reload: fetch the same page for the new period and swap only the parts that depend on it.
   (function () {

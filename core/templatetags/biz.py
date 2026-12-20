@@ -177,3 +177,11 @@ def verb(event, me_id):
     if event.actor_id == me_id:
         return _VERB_ME.get(event.action, event.get_action_display().lower())
     return event.get_action_display().lower()
+
+
+@register.simple_tag
+def vstatic(path):
+    """Static URL with the deploy version, so browsers can cache it for a long time."""
+    from django.conf import settings
+    from django.templatetags.static import static
+    return f"{static(path)}?v={settings.STATIC_VERSION}"

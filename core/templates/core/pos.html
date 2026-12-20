@@ -1,4 +1,4 @@
-{% extends "core/app.html" %}{% load static %}
+{% extends "core/app.html" %}{% load static biz %}
 {% block title %}Kassa{% endblock %}
 {% block page %}
 <div class="page-head">
@@ -37,7 +37,7 @@
 {% csrf_token %}
 {% endblock %}
 {% block scripts %}
-<script src="{% static 'core/vendor/html5-qrcode.min.js' %}"></script>
+<script src="{% vstatic 'core/vendor/html5-qrcode.min.js' %}"></script>
 <script>
 (function(){
   const $=id=>document.getElementById(id);

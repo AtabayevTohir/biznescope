@@ -12,7 +12,17 @@ import random
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-import pandas as pd
+
+
+class _LazyPandas:
+    """pandas is the slowest import on a serverless cold start; load it on first use only."""
+    def __getattr__(self, name):
+        import pandas
+        globals()["pd"] = pandas
+        return getattr(pandas, name)
+
+
+pd = _LazyPandas()
 from django.db import transaction
 from django.db.models import F
 

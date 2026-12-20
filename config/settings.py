@@ -90,8 +90,9 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 if DATABASE_URL:
     import dj_database_url
 
-    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=0, ssl_require=PRODUCTION)}
-    # Serverless functions are short-lived: no persistent connections, health checks on reuse.
+    # Keep the connection for 60 s: a warm function reuses it instead of a new TLS handshake to Neon on every
+    # request. Health checks drop it if Neon closed it meanwhile (pooled endpoint, so this is safe).
+    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=60, ssl_require=PRODUCTION)}
     DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
     # Neon's pooled endpoint runs PgBouncer in transaction mode: server-side cursors are not supported.
     DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
@@ -117,6 +118,8 @@ USE_THOUSAND_SEPARATOR = False
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 WHITENOISE_USE_FINDERS = True
+# Version for static URLs (?v=...): files can be cached for a year and still update on every deploy
+STATIC_VERSION = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or "dev")[:8]
 WHITENOISE_AUTOREFRESH = DEBUG
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
