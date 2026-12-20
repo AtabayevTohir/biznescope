@@ -10,14 +10,14 @@ It is live at https://biznescope.vercel.app (Vercel + Neon Postgres), with two d
 
 ## 2. Tech stack & commands
 
-Python 3.12 (Vercel), but the code must stay compatible with Python 3.9 and Django 4.2, which is what the founder's Mac runs. The stack is Django, DRF, pandas, NumPy, WhiteNoise and psycopg 3. Locally it uses SQLite; production uses Neon Postgres via `DATABASE_URL`. There is no JS build step, and all JS/CSS/fonts are vendored (CSP is `'self'` only).
+Python 3.12 (Vercel), but the code must stay compatible with Python 3.9 and Django 4.2, which is what the founder's Mac runs. The stack is Django, DRF, pandas (lazy-loaded), NumPy, WhiteNoise, psycopg 3, cryptography (encrypted integration keys) and openpyxl (1C Excel). Locally it uses SQLite; production uses Neon Postgres via `DATABASE_URL`. There is no JS build step, and all JS/CSS/fonts are vendored (CSP is `'self'` only).
 
 ```bash
 pip install -r requirements.txt            # add --break-system-packages in sandboxes
 python3 manage.py migrate
 python3 manage.py seed_demo --part all     # 2 demo shops, 16 months of sales, peers, partners, demo market
 python3 manage.py runserver                # http://127.0.0.1:8000  (or ./start.command on macOS)
-python3 manage.py test core                # 67 tests, must all pass before every commit
+python3 manage.py test core                # 74 tests, must all pass before every commit
 python3 manage.py check                    # the only "lint" configured; there is no flake8/ruff config
 python3 manage.py import_kaggle <csv>      # optional: Kaggle Store Item / Online Retail II formats
 ```
@@ -57,6 +57,9 @@ core/services/          ALL business logic lives here (pure functions, no reques
                         needs_action badge, demo auto-replies, page_hints, stock_view
   purchasing.py         purchase-order drafts, approve/send/receive
   demo_market.py        demo partner shops + listings (used by migration 0005 and seed_demo)
+  integrations/         outside systems: common.py (encrypted keys, HTTP, upsert_products, replace_sales, after_sync),
+                        moysklad.py (JSON API 1.2), billz.py (BILLZ 2.0 API), onec.py (CommerceML XML + Excel/CSV
+                        sales report), sync.py (connect / run / onec_upload entry points)
   benchmark.py, importers.py, sales.py (record_order, restock, StockError)
 core/ai/
   provider.py           AnthropicProvider, GeminiProvider (model fallback), OpenAICompat, ChainProvider; stdlib urllib only
@@ -66,9 +69,11 @@ core/ai/
 core/views.py           dashboard, products, sales, forecast, recommendations, settings, partners
 core/views_ai.py        assistant, notebook import, purchase orders
 core/views_market.py    Bozor pages: market, my listings, listing form/detail, deals, deal room
+core/views_integrations.py  /ulanishlar/ page: connect MoySklad/BILLZ by key, upload 1C files
 core/context.py         rec_count + market_count badges for the sidebar
 core/security.py, middleware.py, ops.py   lockout, safe_next, CSP, bootstrap endpoint
-core/templates/core/    app.html (shell + nav), one template per page, _partials start with "_"
+core/templates/core/    app.html (shell + 6-item nav), _section_tabs.html (tab bar per menu section, groups in
+                        biz.SECTIONS), one template per page, _partials start with "_"
 core/static/core/       app.css (design system), charts.js, motion.js, glass-seg.js, vendor/ (do not edit)
 ```
 
@@ -78,7 +83,8 @@ core/static/core/       app.css (design system), charts.js, motion.js, glass-seg
 
 **Where new things go:**
 - New logic: a function in `core/services/<area>.py`, with tests in `core/tests.py`.
-- New page: a view in the matching `views*.py`, a route in `config/urls.py`, a template, and a nav entry in `app.html`.
+- New page: a view in the matching `views*.py`, a route in `config/urls.py` and a template. Do NOT add a menu item: the menu is deliberately six items (Bosh sahifa, Sotish, Mahsulotlar, Maslahatlar, Bozor, Yordamchi). Add the page's `nav` key to a group in `biz.SECTIONS` and a tab in `_section_tabs.html`.
+- New outside system: an adapter in `services/integrations/` that returns normalised product dicts and sale rows; reuse `common.upsert_products` / `replace_sales` so every source behaves the same.
 - New AI ability: a function in `core/ai/tools.py`, added to `TOOLS` with a clear description. Add a card type in `assistant.html` only if the existing ones (stats/ranked/recs/benchmark/partners/po) don't fit.
 
 ## 4. Coding conventions & rules
@@ -106,8 +112,12 @@ core/static/core/       app.css (design system), charts.js, motion.js, glass-seg
 - Motion: subtle and purposeful (`--ease`), and it must respect `prefers-reduced-motion`.
 - Reuse the classes in `app.css` before adding new ones, and prefix new component classes to avoid clashes. Earlier clashes with `.side`, `.empty` and `.scrim` caused bugs.
 
+**Simplicity:** the owner may not be technical. One clear action per card, plain Uzbek words, no jargon. The home page shows at most four "Bugun nima qilish kerak" tasks. Prefer fewer screens over more features.
+
+**Integrations:** read-only. Never write back to MoySklad, BILLZ or 1C. Keys are checked with the system before saving, then stored only via `common.encrypt` (Fernet, derived from `DJANGO_SECRET_KEY`; rotating the secret means owners re-enter keys). Show only `token_hint`. A re-sync replaces that source's sales from the sync start date, so numbers never double.
+
 **Errors:**
-- Services raise domain errors (`MarketError`, `POError`, `StockError`, `AIError`, `NotebookError`).
+- Services raise domain errors (`MarketError`, `POError`, `StockError`, `AIError`, `NotebookError`, `IntegrationError`).
 - Views catch them and show `messages.error(...)`, then redirect.
 - AI errors fall back to the deterministic answer path. Never let a provider error become a 500.
 
@@ -118,7 +128,7 @@ core/static/core/       app.css (design system), charts.js, motion.js, glass-seg
 - Keep the upload limits (4 MB).
 
 **Do NOT modify:**
-- `core/migrations/0001`–`0005`: they are applied in production. Add new migrations instead.
+- `core/migrations/0001`–`0006`: they are applied in production. Add new migrations instead.
 - `core/static/core/vendor/**`
 - `.python-version` and the `Django>=4.2` floor in `requirements.txt`: the Mac runs Python 3.9.
 - The `ops.bootstrap` real-user guard.
@@ -131,6 +141,8 @@ Never commit secrets or `.env` files.
 ## 5. Current progress & next steps
 
 **Working (live):**
+- Simple shell: 6 menu items, tab bars per section, home page with a daily task list, 3 KPIs, chart and stock runway.
+- Integrations (`/ulanishlar/`): MoySklad and BILLZ by key (products, stock, prices, 180 days of sales), 1C by CommerceML files plus an Excel/CSV sales report. They have been tested only against mocked API responses built from the official docs, never against a real MoySklad or BILLZ account.
 - Auth with lockout.
 - Products with auto-SKU; sales via POS/barcode (camera), CSV/Kaggle import, and notebook-photo import (vision).
 - Forecasting with backtest and ranges.
@@ -154,17 +166,20 @@ Never commit secrets or `.env` files.
   - 10 demo partner shops that auto-reply.
 
 **Known gaps / bugs:**
+- Integrations are unverified live. BILLZ `report-export/product-general` body field names (`start_date`, `end_date`, `detalization`, `fields`) come from the deprecated Excel endpoint docs, and BILLZ `/v1/shop` and `/v2/products` list wrappers are guessed defensively. Test with a real key first and adjust `billz.py`.
+- Syncs run inside the web request (Vercel limit 300 s). Big accounts need a background job or a scheduled sync; there is no automatic daily sync yet.
+- 1C CommerceML has no purchase cost; cost stays as entered (or 70% of price for new products) unless the sales report has a Себестоимость column.
 - Payments, escrow and real commission are not built (phase 3). `Deal.commission_pct` is always 0 and payment is "tomonlar kelishuvi bo'yicha". This needs a licensed Uzbek provider (Payme/Click) and a legal review before any money handling.
 - Notifications are only the sidebar badge; there are no push, email or Telegram alerts.
 - Listings have no model/size/quality fields, so ranking can't use them (spec 3.3 asks for these).
 - The old "Hamkorlar" page (`views.matching`, contact-request flow with phone reveal) overlaps with Bozor and should be merged into it.
-- `market.needs_action()` runs one query per open deal on every page (context processor). Fine for the demo, but optimise it before real traffic.
 - `views.dashboard` still builds unused Telegram share links (`msg`/`tg`) for partner moves; remove them.
 - Demo sales stop at 2026-12-19 because the reseed guard blocks the refresh while real users exist. Do not bypass it; ask the owner.
 - The founder's local copy in `~/Documents/My workspace/Development/biznescope` is outdated; they should `git pull`.
 - Logged-in production pages cannot be checked by an agent (it can't type passwords). Verify locally with Playwright and the demo logins, or ask the owner to click through.
 
 **Next tasks, in order:**
+0. Verify MoySklad and BILLZ with the owner's real keys; add a daily scheduled sync (Vercel cron + secret) once verified.
 1. Merge Hamkorlar into Bozor: one partner directory, contact through deals and chat only.
 2. Add structured listing fields (model, size, quality, photos) and use them in ranking.
 3. Seller reliability: on-time delivery rate and cancellations from `DealEvent` history, shown with the deal count.

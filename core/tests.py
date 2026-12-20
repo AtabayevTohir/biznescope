@@ -866,3 +866,146 @@ class MarketTests(TestCase):
                                                          "delivery_days": 1})
         self.assertEqual(r.status_code, 200)
         self.assertIn("Omboringizda 5", r.content.decode())
+
+
+class IntegrationTests(TestCase):
+    def setUp(self):
+        self.user, self.b = make_shop("integ")
+        self.today = today()
+
+    # ---------- MoySklad
+    def _ms_responses(self):
+        d = self.today.isoformat()
+        def fake(method, url, headers=None, body=None, timeout=None, retries=2):
+            self.assertTrue(headers["Authorization"].startswith("Bearer "))
+            if "/context/employee" in url:
+                return {"name": "Ali"}
+            if "/entity/assortment" in url:
+                return {"meta": {"size": 2}, "rows": [
+                    {"id": "p1", "meta": {"type": "product"}, "name": "Xudi qora", "article": "XQ-1",
+                     "barcodes": [{"ean13": "4780000000011"}], "salePrices": [{"value": 22000000}],
+                     "buyPrice": {"value": 12000000}, "stock": 7, "pathName": "Kiyim/Xudi", "uom": {"name": "dona"}},
+                    {"id": "p2", "meta": {"type": "product"}, "name": "Kepka", "code": "KP",
+                     "salePrices": [{"value": 6900000}], "buyPrice": {"value": 0}, "stock": 40}]}
+            if "/entity/retaildemand" in url:
+                return {"meta": {"size": 1}, "rows": [{"name": "00001", "moment": f"{d} 10:00:00.000", "positions": {"rows": [
+                    {"quantity": 2, "price": 22000000, "discount": 10, "assortment": {"id": "p1"}},
+                    {"quantity": 1, "price": 6900000, "discount": 0, "assortment": {"meta": {"href": "https://x/entity/product/p2"}}}]}}]}
+            if "/entity/demand" in url:
+                return {"meta": {"size": 0}, "rows": []}
+            raise AssertionError(url)
+        return fake
+
+    def test_moysklad_connect_sync_and_resync_does_not_double(self):
+        from unittest import mock
+        from core.models import Integration
+        from core.services.integrations import common, sync
+        with mock.patch.object(common, "http_json", self._ms_responses()), \
+             mock.patch("core.services.integrations.moysklad.http_json", self._ms_responses()):
+            integ = sync.connect(self.b, "moysklad", "secret-token-123456")
+            self.assertNotIn("secret-token", integ.token_enc)          # stored encrypted
+            self.assertEqual(integ.token_hint, "…3456")
+            r = sync.run(integ)
+            r2 = sync.run(Integration.objects.get(pk=integ.pk))
+        self.assertEqual((r["products"], r["sales"], r2["sales"]), (2, 2, 2))
+        p = self.b.products.get(external_ref="moysklad:p1")
+        self.assertEqual((p.stock_quantity, int(p.selling_price), int(p.purchase_cost), p.barcode), (7, 220000, 120000, "4780000000011"))
+        self.assertEqual(self.b.sales.filter(source="moysklad").count(), 2)        # not 4 after the re-sync
+        s = self.b.sales.get(product=p, source="moysklad")
+        self.assertEqual(int(s.total_revenue), 396000)                            # 2 × 220 000 − 10 %
+
+    def test_bad_key_is_not_saved(self):
+        from unittest import mock
+        from core.models import Integration
+        from core.services.integrations import sync
+        from core.services.integrations.common import IntegrationError
+        def deny(*a, **k):
+            raise IntegrationError("Kalit noto'g'ri yoki ruxsat yetarli emas (tizim kirishni rad etdi)")
+        with mock.patch("core.services.integrations.moysklad.http_json", deny):
+            with self.assertRaises(IntegrationError):
+                sync.connect(self.b, "moysklad", "wrong-token-000000")
+        self.assertFalse(Integration.objects.exists())
+
+    # ---------- BILLZ
+    def test_billz_products_and_sales_report(self):
+        import gzip, json
+        from unittest import mock
+        from core.services.integrations import billz, sync
+        d = self.today.isoformat()
+        def fake(method, url, headers=None, body=None, timeout=None, retries=2):
+            if url.endswith("/v1/auth/login"):
+                return {"data": {"access_token": "acc"}}
+            self.assertEqual(headers["platform-id"], billz.PLATFORM_ID)
+            if "/v1/shop" in url:
+                return {"shops": [{"id": "s1", "name": "Do'kon 1"}]}
+            if "/v2/products" in url:
+                return {"count": 1, "products": [{"id": "b1", "name": "Shakar 1 kg", "sku": "SH1", "barcode": "478111",
+                        "categories": [{"name": "Oziq-ovqat"}], "measurement_unit": {"short_name": "kg"},
+                        "shop_measurement_values": [{"shop_id": "s1", "active_measurement_value": 25}],
+                        "shop_prices": [{"shop_id": "s1", "retail_price": 15000, "supply_price": 12500}]}]}
+            if "/report-export/product-general" in url:
+                self.assertEqual(body["detalization"], "day")
+                return {"data": {"url": "https://files.example/r.json.gz"}}
+            raise AssertionError(url)
+        report = gzip.compress(json.dumps({"rows_count": 1, "rows": [
+            {"date": d, "product_sku": "SH1", "product_barcode": "478111", "net_sold_measurement_value": 4,
+             "net_sales": 60000, "sold_supply_sum": 50000}]}).encode())
+        with mock.patch.object(billz, "http_json", fake), mock.patch.object(billz, "http_bytes", lambda *a, **k: report):
+            integ = sync.connect(self.b, "billz", "billz-secret-key-1")
+            r = sync.run(integ)
+        p = self.b.products.get(external_ref="billz:b1")
+        self.assertEqual((r["sales"], p.stock_quantity, p.unit), (1, 25, "kg"))
+        s = self.b.sales.get(source="billz")
+        self.assertEqual((s.quantity, int(s.total_revenue), int(s.total_cost)), (4, 60000, 50000))
+
+    # ---------- 1C
+    def test_onec_commerceml_and_excel_sales(self):
+        import io
+        from openpyxl import Workbook
+        from core.services.integrations import sync
+        imp = """<?xml version="1.0" encoding="UTF-8"?>
+<КоммерческаяИнформация xmlns="urn:1C.ru:commerceml_2" ВерсияСхемы="2.05"><Классификатор><Группы>
+<Группа><Ид>g1</Ид><Наименование>Ichimliklar</Наименование></Группа></Группы></Классификатор>
+<Каталог><Товары><Товар><Ид>t1</Ид><Артикул>CH-1</Артикул><Наименование>Choy ko'k</Наименование>
+<Штрихкод>478222</Штрихкод><Группы><Ид>g1</Ид></Группы><БазоваяЕдиница>шт</БазоваяЕдиница></Товар></Товары></Каталог>
+</КоммерческаяИнформация>""".encode()
+        off = """<?xml version="1.0" encoding="UTF-8"?><КоммерческаяИнформация><ПакетПредложений><Предложения>
+<Предложение><Ид>t1</Ид><Цены><Цена><ЦенаЗаЕдиницу>9500</ЦенаЗаЕдиницу></Цена></Цены><Количество>30</Количество></Предложение>
+</Предложения></ПакетПредложений></КоммерческаяИнформация>""".encode()
+        wb = Workbook(); ws = wb.active
+        ws.append(["Продажи за период"]); ws.append([])
+        ws.append(["Дата", "Номенклатура", "Артикул", "Количество", "Сумма"])
+        ws.append([self.today.strftime("%d.%m.%Y"), "Choy ko'k", "CH-1", 3, 28500])
+        ws.append([self.today.strftime("%d.%m.%Y"), "Non yangi", "", 10, 30000])
+        ws.append(["Итого", "", "", 13, 58500])
+        buf = io.BytesIO(); wb.save(buf)
+        r = sync.onec_upload(self.b, imp, off, ("sotuv.xlsx", buf.getvalue()))
+        p = self.b.products.get(external_ref="onec:t1")
+        self.assertEqual((p.category, p.stock_quantity, int(p.selling_price)), ("Ichimliklar", 30, 9500))
+        self.assertEqual(r["sales"], 2)                                 # total row skipped, new product by name created
+        self.assertTrue(self.b.products.filter(name="Non yangi").exists())
+
+    def test_onec_rejects_xml_entities(self):
+        from core.services.integrations import onec
+        from core.services.integrations.common import IntegrationError
+        evil = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><x>&e;</x>'
+        with self.assertRaises(IntegrationError):
+            onec.parse_commerceml(evil, None)
+
+    def test_csv_cp1251_sales(self):
+        from core.services.integrations import onec
+        text = f"Дата;Номенклатура;Количество;Сумма\n{self.today.strftime('%d.%m.%Y')};Шакар;2;25000\n"
+        rows, skipped = onec.parse_sales_table("s.csv", text.encode("cp1251"))
+        self.assertEqual((len(rows), rows[0]["name"], int(rows[0]["revenue"])), (1, "Шакар", 25000))
+
+    def test_page_and_isolation(self):
+        from core.models import Integration
+        from core.services.integrations.common import encrypt
+        _, other = make_shop("integ2")
+        Integration.objects.create(business=other, provider="moysklad", token_enc=encrypt("other-token-xyz"), token_hint="…-xyz")
+        self.client.login(username="integ", password="Parol12345!")
+        r = self.client.get(reverse("integrations"))
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, "…-xyz")                              # another shop's connection is invisible
+        r = self.client.post(reverse("integrations"), {"action": "sync", "provider": "moysklad"}, follow=True)
+        self.assertContains(r, "Avval ulang")

@@ -59,6 +59,8 @@ class Product(Timestamped):
     name = models.CharField("Nomi", max_length=160)
     sku = models.CharField("SKU", max_length=64)
     barcode = models.CharField("Barkod", max_length=64, blank=True, db_index=True)
+    external_ref = models.CharField(max_length=120, blank=True, db_index=True,
+                                    help_text="ID in a connected system, e.g. moysklad:<uuid>")
     category = models.CharField("Kategoriya", max_length=80)
     size = models.CharField("O'lcham", max_length=40, blank=True)
     color = models.CharField("Rang", max_length=40, blank=True)
@@ -94,7 +96,7 @@ class Product(Timestamped):
 class Sale(Timestamped):
     """One line of a receipt. Lines sharing order_ref belong to one customer order."""
     SOURCE_CHOICES = [("manual", "Qo'lda"), ("scan", "Skaner"), ("csv", "CSV import"), ("photo", "Daftar rasmi"),
-                      ("demo", "Demo")]
+                      ("demo", "Demo"), ("moysklad", "MoySklad"), ("billz", "BILLZ"), ("onec", "1C")]
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="sales")
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="sales")
     date = models.DateField("Sana", db_index=True)
@@ -398,3 +400,21 @@ class DealEvent(Timestamped):
 
     class Meta:
         ordering = ["created_at", "id"]
+
+
+class Integration(Timestamped):
+    """A connection to an outside accounting / POS system. The token is stored encrypted and never shown again."""
+    PROVIDER_CHOICES = [("moysklad", "MoySklad"), ("billz", "BILLZ"), ("onec", "1C")]
+    STATUS_CHOICES = [("connected", "Ulangan"), ("error", "Xato"), ("off", "O'chirilgan")]
+    business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="integrations")
+    provider = models.CharField(max_length=10, choices=PROVIDER_CHOICES)
+    token_enc = models.TextField(blank=True)
+    token_hint = models.CharField(max_length=12, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="connected")
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=300, blank=True)
+    last_result = models.JSONField(default=dict, blank=True)
+    options = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["business", "provider"], name="uniq_integration_per_provider")]

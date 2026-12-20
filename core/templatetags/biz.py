@@ -189,7 +189,7 @@ def vstatic(path):
 
 # Six menu items; each groups a few pages that share a tab bar at the top
 SECTIONS = {
-    "sell": {"pos", "notebook", "sales", "import"},
+    "sell": {"pos", "notebook", "sales", "import", "integrations"},
     "advice": {"recs", "po", "forecast"},
     "market": {"market", "matching", "ranking"},
 }

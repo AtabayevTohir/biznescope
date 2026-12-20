@@ -1,0 +1,70 @@
+{% extends "core/app.html" %}{% load biz %}
+{% block title %}Ulanishlar{% endblock %}
+{% block page %}
+<div class="page-head">
+  <div><h1>Ulanishlar</h1><p class="sub">Kassa yoki hisob dasturingiz bo'lsa, mahsulot, qoldiq va savdolar shu yerdan avtomatik keladi. Qo'lda kiritish shart emas</p></div>
+</div>
+
+<div class="integ-grid">
+
+  {% with i=items.moysklad %}
+  <section class="card integ">
+    <div class="integ-head"><span class="integ-logo ms">MS</span><div><h2>MoySklad</h2><span class="muted">Ombor va savdo dasturi</span></div>
+      {% if i and i.token_enc %}<span class="tag {% if i.status == 'error' %}red{% else %}green{% endif %}">{% if i.status == 'error' %}Xato{% else %}Ulangan{% endif %}</span>{% endif %}</div>
+    {% if i and i.token_enc %}
+      <dl class="kv mt-16"><dt>Hisob</dt><dd>{{ i.options.account|default:"—" }}</dd><dt>Kalit</dt><dd class="mono">{{ i.token_hint }}</dd>
+        <dt>Oxirgi yuklash</dt><dd>{% if i.last_sync_at %}{{ i.last_sync_at|date:"d.m.Y H:i" }}{% else %}hali yo'q{% endif %}</dd>
+        {% if i.last_result.products %}<dt>Natija</dt><dd>{{ i.last_result.products }} mahsulot · {{ i.last_result.sales }} savdo</dd>{% endif %}</dl>
+      {% if i.last_error %}<div class="notice warn mt-16"><i data-lucide="alert-triangle"></i>{{ i.last_error }}</div>{% endif %}
+      <form method="post" class="integ-actions">{% csrf_token %}<input type="hidden" name="provider" value="moysklad">
+        <button class="btn btn-primary" name="action" value="sync"><i data-lucide="refresh-cw"></i>Hozir yuklash</button>
+        <button class="btn btn-ghost btn-danger" name="action" value="disconnect">Uzish</button></form>
+    {% else %}
+      <ol class="integ-steps"><li>MoySklad'da <b>Настройки → Токены</b> bo'limini oching</li><li><b>Создать токен</b> tugmasini bosing va nusxa oling</li><li>Shu yerga qo'ying</li></ol>
+      <form method="post" class="integ-form" autocomplete="off">{% csrf_token %}<input type="hidden" name="provider" value="moysklad"><input type="hidden" name="action" value="connect">
+        <input class="input mono" type="password" name="token" placeholder="MoySklad tokeni" required autocomplete="off" spellcheck="false">
+        <button class="btn btn-primary" type="submit">Ulash</button></form>
+    {% endif %}
+  </section>
+  {% endwith %}
+
+  {% with i=items.billz %}
+  <section class="card integ">
+    <div class="integ-head"><span class="integ-logo bz">B</span><div><h2>BILLZ</h2><span class="muted">Kassa va do'kon tizimi</span></div>
+      {% if i and i.token_enc %}<span class="tag {% if i.status == 'error' %}red{% else %}green{% endif %}">{% if i.status == 'error' %}Xato{% else %}Ulangan{% endif %}</span>{% endif %}</div>
+    {% if i and i.token_enc %}
+      <dl class="kv mt-16"><dt>Do'konlar</dt><dd>{{ i.options.account|default:"—" }}</dd><dt>Kalit</dt><dd class="mono">{{ i.token_hint }}</dd>
+        <dt>Oxirgi yuklash</dt><dd>{% if i.last_sync_at %}{{ i.last_sync_at|date:"d.m.Y H:i" }}{% else %}hali yo'q{% endif %}</dd>
+        {% if i.last_result.products %}<dt>Natija</dt><dd>{{ i.last_result.products }} mahsulot · {{ i.last_result.sales }} savdo</dd>{% endif %}</dl>
+      {% if i.last_error %}<div class="notice warn mt-16"><i data-lucide="alert-triangle"></i>{{ i.last_error }}</div>{% endif %}
+      <form method="post" class="integ-actions">{% csrf_token %}<input type="hidden" name="provider" value="billz">
+        <button class="btn btn-primary" name="action" value="sync"><i data-lucide="refresh-cw"></i>Hozir yuklash</button>
+        <button class="btn btn-ghost btn-danger" name="action" value="disconnect">Uzish</button></form>
+    {% else %}
+      <ol class="integ-steps"><li>BILLZ'da <b>Sozlamalar → Integratsiyalar</b> bo'limida integratsiya kaliti yarating</li><li>Tannarx kerak bo'lsa, kalit roliga tannarxni ko'rish ruxsatini bering</li><li>Kalitni shu yerga qo'ying</li></ol>
+      <form method="post" class="integ-form" autocomplete="off">{% csrf_token %}<input type="hidden" name="provider" value="billz"><input type="hidden" name="action" value="connect">
+        <input class="input mono" type="password" name="token" placeholder="BILLZ integratsiya kaliti" required autocomplete="off" spellcheck="false">
+        <button class="btn btn-primary" type="submit">Ulash</button></form>
+    {% endif %}
+  </section>
+  {% endwith %}
+
+  {% with i=items.onec %}
+  <section class="card integ">
+    <div class="integ-head"><span class="integ-logo oc">1C</span><div><h2>1C</h2><span class="muted">Fayl orqali: katalog va savdo hisoboti</span></div>
+      {% if i.last_sync_at %}<span class="tag green">Yuklangan</span>{% endif %}</div>
+    {% if i.last_sync_at %}<p class="muted mt-8" style="font-size:13px">Oxirgi yuklash {{ i.last_sync_at|date:"d.m.Y H:i" }}: {{ i.last_result.products }} mahsulot, {{ i.last_result.sales }} savdo qatori</p>{% endif %}
+    <ol class="integ-steps"><li>Katalog: 1C'da <b>Обмен с сайтом</b> orqali <b>import.xml</b> va <b>offers.xml</b> (CommerceML) yuklab oling</li>
+      <li>Savdolar: <b>Продажи</b> hisobotini kunlar va mahsulotlar bo'yicha Excel'ga saqlang (Дата, Номенклатура, Количество, Сумма)</li></ol>
+    <form method="post" enctype="multipart/form-data" class="integ-files">{% csrf_token %}<input type="hidden" name="action" value="onec">
+      <label class="field"><span>import.xml</span><input class="input" type="file" name="import_xml" accept=".xml"></label>
+      <label class="field"><span>offers.xml</span><input class="input" type="file" name="offers_xml" accept=".xml"></label>
+      <label class="field"><span>Savdo hisoboti (.xlsx yoki .csv)</span><input class="input" type="file" name="sales" accept=".xlsx,.csv"></label>
+      <button class="btn btn-primary" type="submit"><i data-lucide="upload"></i>Yuklash</button>
+    </form>
+  </section>
+  {% endwith %}
+</div>
+
+<p class="muted integ-note"><i data-lucide="shield-check"></i>Kalitlar shifrlangan holda saqlanadi va qayta ko'rsatilmaydi. Biz faqat o'qiymiz: tizimingizda hech narsa o'zgartirilmaydi. Har yuklashda oxirgi 180 kunlik savdolar yangilanadi, takror qo'shilmaydi.</p>
+{% endblock %}

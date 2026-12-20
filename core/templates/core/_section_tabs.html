@@ -5,6 +5,7 @@
   <a href="{% url 'notebook' %}" class="{% if nav == 'notebook' %}on{% endif %}"><i data-lucide="notebook-pen"></i>Daftar rasmi</a>
   <a href="{% url 'sales' %}" class="{% if nav == 'sales' %}on{% endif %}"><i data-lucide="receipt-text"></i>Savdolar tarixi</a>
   <a href="{% url 'import' %}" class="{% if nav == 'import' %}on{% endif %}"><i data-lucide="file-up"></i>Fayldan yuklash</a>
+  <a href="{% url 'integrations' %}" class="{% if nav == 'integrations' %}on{% endif %}"><i data-lucide="plug"></i>1C · BILLZ · MoySklad</a>
 </div>
 {% elif sec == "advice" %}
 <div class="mk-tabs sec-tabs">

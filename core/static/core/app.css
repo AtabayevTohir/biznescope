@@ -1073,3 +1073,26 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .kpi .stat-value small { font-family: var(--sans); font-weight: 400; letter-spacing: 0; }
 .kpi .kpi-sub { font-family: var(--sans); }
 .ask-lg + .today { margin-top: 20px; }
+
+/* ---------------- integrations */
+.integ-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.integ { padding: 20px; display: flex; flex-direction: column; gap: 4px; }
+.integ-head { display: flex; align-items: center; gap: 12px; }
+.integ-head h2 { font-size: 17px; font-weight: 600; margin: 0; }
+.integ-head .muted { font-size: 13px; }
+.integ-head .tag { margin-left: auto; }
+.integ-logo { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
+.integ-logo.ms { background: #e8eefb; color: #2f5bb7; }
+.integ-logo.bz { background: #e8f3ec; color: #157347; }
+.integ-logo.oc { background: #fbf1df; color: #a1620e; }
+.integ-steps { margin: 14px 0 4px; padding-left: 18px; font-size: 13px; line-height: 21px; color: var(--text-2); }
+.integ-steps b { font-weight: 600; color: var(--text); }
+.integ-form { display: flex; gap: 8px; margin-top: 10px; }
+.integ-form .input { flex: 1; min-width: 0; }
+.integ-actions { display: flex; gap: 8px; margin-top: 16px; }
+.integ-files { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.integ-files .field span { font-size: 12px; color: var(--muted); }
+.integ-files .btn { align-self: flex-start; }
+.integ-note { display: flex; gap: 8px; align-items: flex-start; margin-top: 16px; font-size: 13px; }
+.integ-note svg { width: 16px; height: 16px; color: var(--accent); flex: none; margin-top: 2px; }
+@media (max-width: 1100px) { .integ-grid { grid-template-columns: minmax(0, 1fr); } }

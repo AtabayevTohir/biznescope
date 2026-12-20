@@ -4,7 +4,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from core import api, ops, views, views_ai, views_market
+from core import api, ops, views, views_ai, views_integrations, views_market
 from core.security import ThrottledLoginView
 
 router = DefaultRouter()
@@ -45,6 +45,7 @@ urlpatterns = [
     path("tavsiyalar/", views.recs, name="recommendations"),
     path("tavsiyalar/<int:pk>/bajarildi/", views.rec_done, name="rec_done"),
     path("reyting/", views.ranking, name="ranking"),
+    path("ulanishlar/", views_integrations.integrations, name="integrations"),
     path("bozor/", views_market.market_home, name="market"),
     path("bozor/elonlarim/", views_market.market_mine, name="market_mine"),
     path("bozor/elon/yangi/", views_market.listing_form, name="listing_create"),
