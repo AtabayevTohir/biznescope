@@ -715,3 +715,42 @@ class RunwayTests(TestCase):
         m = product_metrics(b)[p.id]
         self.assertAlmostEqual(m["daily"], 3.0)
         self.assertAlmostEqual(m["days_left"], 10.0)
+
+
+class PartnerAdviceTests(TestCase):
+    def setUp(self):
+        _, self.b = make_shop("pa")
+        self.kepka = Product.objects.create(business=self.b, name="Kepka", sku="K", category="Aksessuarlar",
+                                            selling_price=Decimal(69000), purchase_cost=Decimal(40000), stock_quantity=300)
+        self.xudi = Product.objects.create(business=self.b, name="Erkaklar xudisi", sku="X", category="Erkaklar",
+                                           selling_price=Decimal(229000), purchase_cost=Decimal(120000), stock_quantity=5)
+        PartnerProfile.objects.create(display_name="Bozor", business_type="clothing", region="khorezm", role="retailer",
+                                      needs="futbolka, kepka", is_demo=True)
+        PartnerProfile.objects.create(display_name="Tekstil", business_type="clothing", region="khorezm", role="manufacturer",
+                                      offers="xudi, futbolka", is_demo=True)
+        PartnerProfile.objects.create(display_name="Moda", business_type="clothing", region="tashkent", role="wholesaler",
+                                      offers="ayollar shimi", is_demo=True)
+
+    def test_slow_stock_goes_to_partner_who_needs_it(self):
+        from core.services.partner_advice import Advisor
+        a = Advisor(self.b).for_slow(self.kepka)
+        self.assertEqual((a["kind"], a["partner"].display_name), ("sell", "Bozor"))
+
+    def test_low_stock_matches_supplier_by_word_stem(self):
+        from core.services.partner_advice import Advisor
+        a = Advisor(self.b).for_low(self.xudi)  # "xudisi" must match the tag "xudi"
+        self.assertEqual((a["kind"], a["partner"].display_name), ("buy", "Tekstil"))
+
+    def test_generic_words_do_not_match(self):
+        from core.services.partner_advice import Advisor
+        p = Product.objects.create(business=self.b, name="Ayollar bluzkasi", sku="B", category="Ayollar",
+                                   selling_price=Decimal(1), purchase_cost=Decimal(1), stock_quantity=1)
+        self.assertIsNone(Advisor(self.b).for_low(p))  # "ayollar" alone is not a match for "ayollar shimi"
+
+    def test_partner_request_returns_to_dashboard(self):
+        self.client.login(username="pa", password="Parol12345!")
+        other = PartnerProfile.objects.get(display_name="Bozor")
+        r = self.client.post(reverse("partner_request", args=[other.pk]), {"next": "/dashboard/", "message": "salom"})
+        self.assertRedirects(r, "/dashboard/", fetch_redirect_response=False)
+        r = self.client.post(reverse("partner_request", args=[other.pk]), {"next": "https://evil.example/"})
+        self.assertRedirects(r, reverse("matching"), fetch_redirect_response=False)

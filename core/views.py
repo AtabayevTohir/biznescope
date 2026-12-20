@@ -81,7 +81,12 @@ def dashboard(request):
         period = "30d"
     b = request.business
     data = analytics.dashboard(b, period)
-    outlook = forecasting.business_outlook(b)  # refreshes stale forecasts first, so runway uses today's forecast
+    # The chart follows the period: short periods show a few weeks so the trend is visible, long ones the whole span.
+    first_sale = b.sales.order_by("date").values_list("date", flat=True).first()
+    all_days = (analytics.today() - first_sale).days if first_sale else 90
+    hist_days, smooth_w = {"today": (14, 1), "7d": (14, 1), "30d": (30, 3), "6m": (182, 7),
+                           "all": (min(all_days, 730), 14)}.get(period, (90, 7))
+    outlook = forecasting.business_outlook(b, history_days=hist_days)  # refreshes stale forecasts first
     pm = analytics.product_metrics(b)
     series = analytics.revenue_series(b, period)
     lead = b.lead_time_days
@@ -110,10 +115,39 @@ def dashboard(request):
         return xs if len(xs) >= 2 and any(xs) else []
     sparks = {"revenue": spark(series["revenue"]), "profit": spark(series["profit"]), "orders": spark(series["orders"]),
               "forecast": spark([x for x in outlook["chart"]["forecast"] if x is not None])}
+    # Partner moves: who can take slow stock off our hands, who can refill what is running out
+    from core.services.partner_advice import Advisor
+    adv = Advisor(b)
+    slow = []
+    for p in b.products.filter(is_active=True, stock_quantity__gt=0):
+        m = pm.get(p.id, {})
+        dl = m.get("days_left")
+        if dl is None or dl > 90:
+            tied = float(p.stock_quantity * p.purchase_cost)
+            if tied < 100_000:
+                continue
+            slow.append({"p": p, "m": m, "tied": tied, "idle": dl is None,
+                         "advice": adv.for_slow(p)})
+    slow.sort(key=lambda r: -r["tied"])
+    low = [{"p": r["p"], "m": r["m"], "advice": adv.for_low(r["p"])} for r in runway_rows if r["near"]]
+    from urllib.parse import quote
+    for kind, rows in (("slow", slow[:3]), ("low", low[:3])):
+        for r in rows:
+            a, p = r["advice"], r["p"]
+            if not a:
+                continue
+            if kind == "slow":
+                r["msg"] = (f"Assalomu alaykum, {a['partner'].display_name}. Bizda {p.name} bor: {p.stock_quantity} {p.unit}. "
+                            f"Sizga kerak bo'lsa, narxini kelishamiz. — {b.name}")
+            else:
+                r["msg"] = (f"Assalomu alaykum, {a['partner'].display_name}. Bizga {p.name} kerak. "
+                            f"Narx va yetkazish muddatini yozib yuboring. — {b.name}")
+            r["tg"] = "https://t.me/share/url?url=" + quote(" ") + "&text=" + quote(r["msg"])
+    partner_moves = {"slow": slow[:3], "low": low[:3]}
     from core.ai.agent import SUGGESTIONS
     return render(request, "core/dashboard.html", {
         "d": data, "periods": analytics.PERIODS, "period": period, "series": series, "pm": pm,
-        "outlook": outlook, "conf": conf, "runway_rows": runway_rows[:6], "sold_out": sold_out, "at_risk": at_risk,
+        "moves": partner_moves, "outlook": outlook, "conf": conf, "hist_days": hist_days, "smooth_w": smooth_w, "runway_rows": runway_rows[:6], "sold_out": sold_out, "at_risk": at_risk,
         "insight": insight, "sparks": sparks, "suggestions": SUGGESTIONS, "last_sale": data["recent"][0] if data["recent"] else None,
         "nav": "dashboard"})
 
@@ -391,7 +425,7 @@ def partner_request(request, pk):
         messages.success(request, f"{other.display_name} so'rovingizni qabul qildi. Kontaktlar ochildi (demo)")
     else:
         messages.success(request, f"So'rov yuborildi. {other.display_name} rozi bo'lsa kontaktlar ochiladi")
-    return redirect("matching")
+    return redirect(safe_next(request, request.POST.get("next"), reverse("matching")))
 
 
 @business_required

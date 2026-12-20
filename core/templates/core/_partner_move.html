@@ -1,0 +1,28 @@
+{% load biz %}<div class="move">
+  <div class="mv-top">
+    <span class="mv-name">{{ item.p.name }}</span>
+    {% if kind == "slow" %}<span class="mv-problem mono">{% if item.idle %}30 kunda sotilmagan{% else %}{{ item.m.days_left|floatformat:0 }} kunga yetadi{% endif %} · {{ item.tied|compact }} so'm</span>
+    {% else %}<span class="mv-problem mono neg">{{ item.m.days_left|days }} kunda tugaydi</span>{% endif %}
+  </div>
+  {% if item.advice %}
+  <p class="mv-advice"><i data-lucide="{% if item.advice.kind == 'sell' %}hand-coins{% elif item.advice.kind == 'return' %}repeat{% else %}truck{% endif %}"></i><span>{{ item.advice.text }}</span></p>
+  <div class="mv-actions">
+    {% if item.advice.connected %}
+      {% if item.advice.phone %}<a class="btn btn-sm btn-primary" href="tel:{{ item.advice.phone }}"><i data-lucide="phone"></i>{{ item.advice.phone }}</a>{% endif %}
+      <a class="btn btn-sm" href="{{ item.tg }}" target="_blank" rel="noopener"><i data-lucide="send"></i>Telegram</a>
+    {% elif item.advice.pending %}
+      <span class="tag">So'rov yuborilgan</span>
+    {% else %}
+      <form method="post" action="{% url 'partner_request' item.advice.partner.pk %}">{% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'dashboard' %}">
+        <input type="hidden" name="message" value="{{ item.msg }}">
+        <button class="btn btn-sm btn-primary" type="submit"><i data-lucide="handshake"></i>Bog'lanish</button>
+      </form>
+    {% endif %}
+    {% if kind == "low" %}<form method="post" action="{% url 'po_create' %}">{% csrf_token %}<button class="btn btn-sm" type="submit"><i data-lucide="clipboard-list"></i>Qoralama</button></form>{% endif %}
+    <span class="mv-who">{{ item.advice.partner.get_role_display }}{% if item.advice.same_region %} · shu hududda{% endif %}</span>
+  </div>
+  {% else %}
+  <p class="mv-advice muted"><i data-lucide="percent"></i><span>{% if kind == "slow" %}Hamkorlar orasida xaridor topilmadi — chegirma bilan soting yoki to'plam qilib qo'shing{% else %}Hamkorlar orasida yetkazib beruvchi yo'q — odatdagi yetkazib beruvchingizdan buyurtma bering{% endif %}</span></p>
+  {% endif %}
+</div>

@@ -127,6 +127,21 @@ def generate(business):
                 action="Minimal qoldiqni oshiring",
                 impact=lost, metrics={**base, "stockout_days": so}))
 
+    # Attach a partner move where the partner network has one (sell / return slow stock, buy what runs out)
+    from core.services.partner_advice import Advisor
+    adv = Advisor(business)
+    for r in recs:
+        a = None
+        if r["kind"] in ("dead_stock", "overstock"):
+            a = adv.for_slow(r["product"])
+        elif r["kind"] in ("reorder", "low_stock", "lost_sales"):
+            a = adv.for_low(r["product"])
+        if a:
+            r["metrics"] = {**r["metrics"], "partner": {"id": a["partner"].pk, "name": a["partner"].display_name,
+                                                        "kind": a["kind"], "text": a["text"], "connected": a["connected"]}}
+            if r["kind"] in ("dead_stock", "overstock"):
+                r["action"] = a["text"]
+
     Recommendation.objects.filter(business=business, is_done=False).delete()
     objs = [Recommendation(business=business, **{**r, "impact": max(0, round(r["impact"]))}) for r in recs]
     Recommendation.objects.bulk_create(objs)

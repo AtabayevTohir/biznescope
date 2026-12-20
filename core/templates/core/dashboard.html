@@ -74,13 +74,14 @@
 </section>
 
 <section class="grid g-main mt-16">
-  <div class="card chart-card">
+  <div class="card chart-card" data-swap="chart">
     <div class="card-head">
       <h2>Tushum va prognoz</h2>
       <div class="legend"><span><i style="background:#14213d"></i>Haqiqiy</span><span><i class="dash"></i>Prognoz</span><span><i style="background:rgba(21,115,71,0.25)"></i>Oraliq</span></div>
     </div>
     <div class="card-body"><div class="chart-box fill"><canvas id="outlook"></canvas></div>
-      <p class="muted chart-note">Oxirgi 90 kun va keyingi 30 kun, 7 kunlik o'rtacha. Grafik ustiga olib boring: kunlik qiymat</p></div>
+      <p class="muted chart-note">Oxirgi {{ hist_days }} kun va keyingi 30 kun{% if smooth_w > 1 %}, {{ smooth_w }} kunlik o'rtacha{% endif %}. Grafik ustiga olib boring: kunlik qiymat</p>
+      <script type="application/json" class="chart-data">{"chart": {{ outlook.chart|json_safe }}, "w": {{ smooth_w }}}</script></div>
   </div>
 
   <div class="card stock-card">
@@ -125,6 +126,25 @@
     <a class="btn btn-sm" href="{% url 'assistant' %}?q={{ "Keyingi oyga nimalarni buyurtma qilay?"|urlencode }}"><i data-lucide="messages-square"></i>Batafsil</a>
   </div>
 </div>
+
+{% if moves.slow or moves.low %}
+<section class="card moves-card mt-16">
+  <div class="card-head">
+    <h2>Hamkor bilan hal qiling</h2>
+    <a class="meta" href="{% url 'matching' %}">hamkorlar</a>
+  </div>
+  <div class="moves">
+    <div class="moves-col">
+      <div class="moves-h"><span class="dot"></span>Sekin sotilayotgan, pul muzlab turibdi</div>
+      {% for item in moves.slow %}{% include "core/_partner_move.html" with kind="slow" %}{% empty %}<p class="muted moves-empty">Hamma tovar yaxshi aylanmoqda</p>{% endfor %}
+    </div>
+    <div class="moves-col">
+      <div class="moves-h"><span class="dot p1"></span>Tez tugayapti</div>
+      {% for item in moves.low %}{% include "core/_partner_move.html" with kind="low" %}{% empty %}<p class="muted moves-empty">Yaqin kunlarda hech narsa tugamaydi</p>{% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
 
 <section class="grid g-3 mt-16" data-swap="bottom">
   <div class="card">
@@ -206,6 +226,7 @@
         history.replaceState(null, '', url);
         window.lucide && lucide.createIcons();
         BizMotion.run(document, before);
+        document.dispatchEvent(new Event('dashboard:swapped'));
       } catch (err) {
         location.href = url;  // fall back to a normal page load
       } finally {
@@ -213,6 +234,15 @@
       }
     });
   })();
-  BizCharts.forecast(document.getElementById('outlook'), BizCharts.smooth({{ outlook.chart|json_safe }}, 7), null, { draw: true });
+  let outlookChart = null;
+  function drawOutlook() {
+    const card = document.querySelector('[data-swap="chart"]');
+    const j = JSON.parse(card.querySelector('.chart-data').textContent);
+    if (outlookChart) outlookChart.destroy();
+    const data = j.w > 1 ? BizCharts.smooth(j.chart, j.w) : j.chart;
+    outlookChart = BizCharts.forecast(card.querySelector('canvas'), data, null, { draw: true });
+  }
+  drawOutlook();
+  document.addEventListener('dashboard:swapped', drawOutlook);
 </script>
 {% endblock %}

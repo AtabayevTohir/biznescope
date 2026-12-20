@@ -22,6 +22,8 @@
           <h3>{{ r.title }}</h3>
           <p>{{ r.detail }}</p>
           <div class="rec-action"><span class="tag">{{ r.get_kind_display }}</span>{% if r.action %}<span class="sec">{{ r.action }}</span>{% endif %}</div>
+          {% if r.metrics.partner and r.metrics.partner.kind == "buy" %}<div class="rec-partner"><i data-lucide="truck"></i><span>{{ r.metrics.partner.text }}</span><a href="{% url 'matching' %}">hamkorlar</a></div>
+          {% elif r.metrics.partner %}<div class="rec-partner"><i data-lucide="{% if r.metrics.partner.kind == 'sell' %}hand-coins{% else %}repeat{% endif %}"></i><span>Hamkor: {{ r.metrics.partner.name }}</span><a href="{% url 'matching' %}">bog'lanish</a></div>{% endif %}
         </div>
         <div class="rec-side">
           {% if r.impact %}<span class="impact" title="Taxminiy ta'sir">{{ r.impact|compact }} so'm</span>{% endif %}

@@ -270,6 +270,32 @@ def inventory_summary(business):
                   "source": "mahsulotlar qoldig'i", "link": reverse("products")}
 
 
+def partner_moves(business, limit=5):
+    """Slow stock a partner could take (sell or return) and low stock a partner could supply."""
+    from core.services.partner_advice import Advisor
+    adv = Advisor(business)
+    pm = analytics.product_metrics(business)
+    slow, low = [], []
+    for p in business.products.filter(is_active=True, stock_quantity__gt=0):
+        m = pm.get(p.id, {})
+        dl = m.get("days_left")
+        tied = float(p.stock_quantity * p.purchase_cost)
+        if (dl is None or dl > 90) and tied >= 100_000:
+            a = adv.for_slow(p)
+            slow.append({"product": p.name, "days_of_stock": None if dl is None else round(dl), "money_tied_som": r0(tied),
+                         "partner": a["partner"].display_name if a else None, "advice": a["text"] if a else "chegirma bilan soting"})
+        elif dl is not None and dl < business.lead_time_days + 7:
+            a = adv.for_low(p)
+            low.append({"product": p.name, "days_left": round(dl, 1),
+                        "partner": a["partner"].display_name if a else None, "advice": a["text"] if a else None})
+    slow.sort(key=lambda x: -x["money_tied_som"])
+    low.sort(key=lambda x: x["days_left"])
+    data = {"slow_stock": slow[:limit], "running_low": low[:limit]}
+    rows = [{"name": x["product"], "sub": x["advice"], "pct": None, "connected": False} for x in slow[:3] + low[:3]]
+    return data, {"type": "partners", "title": "Hamkor bilan hal qilish", "rows": rows,
+                  "source": "hamkorlar tarmog'i", "link": reverse("dashboard")}
+
+
 # ------------------------------------------------------------------ registry
 
 TOOLS = [
@@ -304,6 +330,11 @@ TOOLS = [
     {"name": "compare_to_peers", "fn": compare_to_peers,
      "description": "Anonymous comparison with similar shops in the region: rank and percentile on growth, margin, average check, stock turnover.",
      "parameters": {"type": "object", "properties": {}}},
+    {"name": "partner_moves", "fn": partner_moves,
+     "description": "Which partner can take slow-moving or excess stock (buy it, or accept a return/swap) and which partner "
+                    "can supply products that are running out. Use for 'sekin sotilayotgan tovarni nima qilay', "
+                    "'ortiqcha zaxira', 'kimga sotsam bo'ladi'.",
+     "parameters": {"type": "object", "properties": {"limit": {"type": "integer"}}}},
     {"name": "find_suppliers", "fn": find_suppliers,
      "description": "Suppliers and wholesalers from the partner network that offer a product type.",
      "parameters": {"type": "object", "properties": {"product_query": {"type": "string"}}}},

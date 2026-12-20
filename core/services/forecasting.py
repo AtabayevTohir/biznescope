@@ -222,8 +222,8 @@ def realized_price(product, days=90):
     return float(product.selling_price)
 
 
-def business_outlook(business, ensure=True):
-    """Totals for next 30 days plus chart series: 90 days history and 30 days forecast."""
+def business_outlook(business, ensure=True, history_days=90):
+    """Totals for next 30 days plus chart series: `history_days` of history and 30 days forecast."""
     if ensure:
         fresh = Forecast.objects.filter(business=business)
         if fresh.count() < business.products.filter(is_active=True).count() or \
@@ -250,7 +250,7 @@ def business_outlook(business, ensure=True):
         rows.append({"f": f, "price": price, "revenue": f.qty * price, "profit": f.qty * (price - cost)})
 
     end = today() - timedelta(days=1)
-    start = end - timedelta(days=89)
+    start = end - timedelta(days=max(7, history_days) - 1)
     hist = dict(business.sales.filter(date__range=(start, end)).values_list("date").annotate(r=Sum("total_revenue")))
     labels, history = [], []
     d = start
