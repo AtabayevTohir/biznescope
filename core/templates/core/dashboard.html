@@ -4,7 +4,8 @@
 <div class="page-head">
   <div>
     <h1>{{ current_business.name }}</h1>
-    <p class="sub" data-swap="range">{{ d.start|uzdate }} — {{ d.end|uzdate }}</p>
+    <p class="sub"><span data-swap="range">{{ d.start|uzdate }} — {{ d.end|uzdate }}</span>{% if rank %}
+      <a class="rank-chip" href="{% url 'ranking' %}" title="O'xshash do'konlar orasida o'rningiz"><i data-lucide="trophy"></i><b>{{ rank.rank }}-o'rin</b><span>{{ rank.total }} ta do'kon ichida · {{ rank.score }}% dan yaxshi</span></a>{% endif %}</p>
   </div>
   <div class="head-actions">
     <div class="seg" role="tablist" aria-label="Davr" data-glass id="period-seg">
@@ -77,10 +78,12 @@
       <script type="application/json" class="chart-data">{"chart": {{ outlook.chart|json_safe }}, "w": {{ smooth_w }}}</script></div>
   </div>
 
-  <div class="card stock-card">
+  <div class="flip" id="stock-flip">
+  <div class="flip-in">
+  <div class="card stock-card flip-face front">
     <div class="card-head">
       <h2>Zaxira necha kunga yetadi</h2>
-      <a class="meta" href="{% url 'products' %}?stock=low">hammasi</a>
+      <button type="button" class="flip-btn" data-flip aria-label="Ortiqcha zaxirani ko'rsatish"><i data-lucide="repeat-2"></i>Ortiqcha{% if excess_n %} <b>{{ excess_n }}</b>{% endif %}</button>
     </div>
     <div class="stock-summary">
       <div><span class="mono big {% if at_risk %}neg{% endif %}">{{ at_risk }}</span><span>tez tugaydi</span></div>
@@ -106,6 +109,36 @@
     </div>
     <p class="muted stock-note">Har bir mahsulotning kunlik prognozi bo'yicha. Chiziq — yetkazib berish muddati: undan chapdagilar mol kelguncha tugaydi</p>
   </div>
+  <div class="card stock-card flip-face back" aria-hidden="true">
+    <div class="card-head">
+      <h2>Ortib qolayotgan tovarlar</h2>
+      <button type="button" class="flip-btn" data-flip aria-label="Zaxira muddatiga qaytish"><i data-lucide="repeat-2"></i>Zaxira</button>
+    </div>
+    <div class="stock-summary">
+      <div><span class="mono big warn">{{ excess_total|compact }}</span><span>so'm muzlagan</span></div>
+      <div><span class="mono big">{{ excess_n }}</span><span>tovar</span></div>
+      <div><span class="mono big">45+</span><span>kunga yetadi</span></div>
+    </div>
+    <div class="stock-list">
+      {% for r in excess %}
+      <div class="stock-row excess">
+        <div class="sr-top">
+          <span class="sr-name">{{ r.p.name }}</span>
+          <span class="sr-days mono"><b>{{ r.tied|compact }}</b> so'm</span>
+        </div>
+        <div class="sr-meta">
+          <span>{{ r.p.stock_quantity }} {{ r.p.unit }} · {% if r.idle %}sotilmayapti{% else %}{{ r.m.days_left|days }} kunga yetadi{% endif %}</span>
+          <a class="sr-act" href="{% url 'listing_create' %}?product={{ r.p.pk }}">Bozorga chiqarish <i data-lucide="arrow-right"></i></a>
+        </div>
+      </div>
+      {% empty %}
+      <div class="empty"><i data-lucide="package-check"></i><p>Ortiqcha zaxira yo'q</p></div>
+      {% endfor %}
+    </div>
+    <p class="muted stock-note">45 kundan ko'proqqa yetadigan yoki sotilmayotgan, kamida 50 ming so'mlik tovarlar. Ularni boshqa do'konlarga Bozor orqali sotish mumkin</p>
+  </div>
+  </div>
+  </div>
 </section>
 
 {% endblock %}
@@ -113,6 +146,7 @@
 <script src="{% vstatic 'core/vendor/chart.umd.js' %}"></script>
 <script src="{% vstatic 'core/charts.js' %}"></script>
 <script src="{% vstatic 'core/motion.js' %}"></script>
+<script>document.querySelectorAll('[data-flip]').forEach(function(b){b.addEventListener('click',function(){var f=document.getElementById('stock-flip');var on=f.classList.toggle('flipped');f.querySelector('.front').setAttribute('aria-hidden',on);f.querySelector('.back').setAttribute('aria-hidden',!on);});});</script>
 <script src="{% vstatic 'core/glass-seg.js' %}"></script>
 <script>
   // Period change without a reload: fetch the same page for the new period and swap only the parts that depend on it.

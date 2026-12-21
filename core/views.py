@@ -176,7 +176,28 @@ def dashboard(request):
                       "text": "Zaxira yetarli, ochiq bitim yo'q", "cta": "Maslahatlar", "link": reverse("recommendations")})
     tasks = tasks[:4]
     from core.ai.agent import SUGGESTIONS
+    from django.core.cache import cache
+    rk_key = f"rank:{b.pk}"
+    rank = cache.get(rk_key)
+    if rank is None:
+        try:
+            r = benchmark.ranking(b)
+            rank = {"rank": r["rank"], "total": r["total"], "score": round(r["score"])} if r.get("enough") else {}
+        except Exception:
+            rank = {}
+        cache.set(rk_key, rank, 600)
+    excess = []
+    for p in b.products.filter(is_active=True, stock_quantity__gt=0):
+        m = pm.get(p.id, {})
+        dl = m.get("days_left")
+        if dl is None or dl > 45:
+            tied = float(p.stock_quantity * p.purchase_cost)
+            if tied >= 50_000:
+                excess.append({"p": p, "m": m, "tied": tied, "idle": dl is None})
+    excess.sort(key=lambda r: -r["tied"])
+    excess_total = sum(r["tied"] for r in excess)
     return render(request, "core/dashboard.html", {
+        "rank": rank, "excess": excess[:6], "excess_total": excess_total, "excess_n": len(excess),
         "d": data, "periods": analytics.PERIODS, "period": period, "series": series, "pm": pm,
         "moves": partner_moves, "tasks": tasks, "outlook": outlook, "conf": conf, "hist_days": hist_days, "smooth_w": smooth_w, "runway_rows": runway_rows[:6], "sold_out": sold_out, "at_risk": at_risk,
         "insight": insight, "sparks": sparks, "suggestions": SUGGESTIONS, "last_sale": data["recent"][0] if data["recent"] else None,
