@@ -5,7 +5,7 @@
   if (!modal) return;
   const sheet = modal.querySelector(".kpi-sheet");
   const MONTHS = ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek"];
-  const mono = '"Geist Mono", ui-monospace, Menlo, monospace';
+  const mono = '"Geist", "Inter", system-ui, sans-serif';
   let chart = null, lastCard = null;
 
   const fmtDate = (iso) => { const d = new Date(iso + "T00:00:00"); return d.getDate() + "-" + MONTHS[d.getMonth()]; };
@@ -49,7 +49,7 @@
     if (kind === "revenue" || kind === "profit") {
       const vals = kind === "revenue" ? s.revenue : s.profit;
       const sm = summary(s.labels, vals);
-      const color = kind === "revenue" ? "#14213d" : "#2f5fd0";
+      const color = kind === "revenue" ? "#14213d" : "#14213d";
       title = kind === "revenue" ? "Tushum" : "Yalpi foyda";
       kicker = D.period + " · " + unit;
       stats = stat("Jami", compact(sm.sum) + " so'm") + stat("O'rtacha " + per, compact(sm.avg) + " so'm") +
@@ -103,7 +103,7 @@
       { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
     modal.classList.add("on");
     if (chart) chart.destroy();
-    Chart.defaults.font.family = mono; Chart.defaults.font.size = 11; Chart.defaults.color = "#8a8a8a";
+    Chart.defaults.font.family = mono; Chart.defaults.font.size = 12; Chart.defaults.color = "#5c5c5c";
     setTimeout(() => { chart = new Chart(document.getElementById("kpi-canvas"), b.cfg); }, 180);
     if (window.lucide) lucide.createIcons();
     modal.querySelector(".kpi-x").focus({ preventScroll: true });

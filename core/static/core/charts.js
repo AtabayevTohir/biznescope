@@ -3,9 +3,9 @@
   const MONTHS = ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek"];
   const C = {
     accent: "#157347", accentSoft: "rgba(21,115,71,0.10)", ink: "#14213d", neutral: "#a3a3a3",
-    neutralLight: "#d4d4d4", grid: "rgba(23,23,23,0.06)", label: "#8a8a8a",
+    neutralLight: "#d4d4d4", grid: "rgba(23,23,23,0.06)", label: "#5c5c5c",
   };
-  const mono = '"Geist Mono", ui-monospace, Menlo, monospace';
+  const mono = '"Geist", "Inter", system-ui, sans-serif';
 
   function fmtDate(iso) {
     const d = new Date(iso + "T00:00:00");
@@ -25,7 +25,7 @@
   function base(opts) {
     if (!window.Chart) return null;
     Chart.defaults.font.family = mono;
-    Chart.defaults.font.size = 11;
+    Chart.defaults.font.size = 12;
     Chart.defaults.color = C.label;
     return {
       responsive: true, maintainAspectRatio: false, animation: { duration: 400 },
