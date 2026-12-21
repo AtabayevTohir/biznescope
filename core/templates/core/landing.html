@@ -9,7 +9,7 @@
     <a class="hide-sm" href="#farq">Farqi</a>
     <a class="hide-sm" href="#narx">Narx</a>
     {% if user.is_authenticated %}<a class="btn btn-primary btn-sm" href="{% url 'dashboard' %}">Dashboard</a>
-    {% else %}<a href="{% url 'login' %}">Kirish</a><a class="btn btn-primary btn-sm" href="{% url 'register' %}">Bepul boshlash</a>{% endif %}
+    {% else %}<a href="{% url 'login' %}">Kirish</a><a class="btn btn-primary btn-sm" href="{% url 'register' %}">Boshlash</a>{% endif %}
   </nav>
 </header>
 
@@ -18,7 +18,7 @@
     <h1 class="display">Do'koningiz nimani qancha buyurtma qilishini biladi</h1>
     <p class="lead">Savdoni telefon kamerasi bilan yozing. BIZNESCOPE keyingi oy talabini hisoblaydi va har kuni aytadi: nimani buyurtma qilish, nimani chegirmaga qo'yish, qaysi mahsulot pulni muzlatib turibdi.</p>
     <div class="cta">
-      <a class="btn btn-primary btn-lg" href="{% url 'register' %}">Bepul boshlash</a>
+      <a class="btn btn-primary btn-lg" href="{% url 'register' %}">Boshlash</a>
       <a class="btn btn-lg" href="{% url 'login' %}">Demo do'konni ko'rish</a>
     </div>
     <div class="proof">
@@ -99,7 +99,7 @@
 
 <section class="lp-section" id="narx">
   <h2 class="display">Narx</h2>
-  <p class="lead">Bepul boshlang. Prognoz va tavsiyalar foyda keltirgandagina to'lang.</p>
+  <p class="lead">Oylik obuna. Bozordagi bitimlardan komissiya pilotda 0%.</p>
   <div class="grid g-2 mt-24" style="max-width:760px">
     {% for p in plans %}
     <div class="card plan {% if p.code == 'pro' %}on{% endif %}">

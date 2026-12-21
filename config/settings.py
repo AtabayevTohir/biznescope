@@ -180,8 +180,8 @@ LOGGING = {
 
 # Pricing shown on the landing page and in settings. Change before the pitch.
 PLANS = [
-    {"code": "free", "name": "Bepul", "price": 0,
-     "features": ["50 tagacha mahsulot", "Dashboard va savdo tarixi", "CSV import", "Barkod skaner"]},
-    {"code": "pro", "name": "Pro", "price": 49000,
-     "features": ["Cheksiz mahsulot", "AI prognoz va buyurtma tavsiyalari", "Hududiy reyting", "Hamkor topish"]},
+    {"code": "free", "name": "Start", "price": 21000,
+     "features": ["Savdo yozish, barkod skaner, import", "Zaxira necha kunga yetishi", "Kunlik vazifalar", "Bozorda sotish va sotib olish"]},
+    {"code": "pro", "name": "Pro", "price": 79000,
+     "features": ["Cheksiz mahsulot", "AI prognoz va buyurtma tavsiyalari", "AI yordamchi va reyting", "1C · BILLZ · MoySklad ulanishi"]},
 ]

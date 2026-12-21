@@ -5,7 +5,7 @@
   <div class="auth-form" style="max-width:560px">
     <a class="brand" style="padding:0" href="{% url 'landing' %}"><span class="brand-mark">B</span><span class="brand-name">BIZNESCOPE</span></a>
     <h1>Do'koningizni qo'shing</h1>
-    <p class="sub">Bepul. Faqat telefon yoki kompyuter kerak</p>
+    <p class="sub">Faqat telefon yoki kompyuter kerak</p>
     <form method="post" novalidate>{% csrf_token %}
       <div class="form-grid">
         {% include "core/_field.html" with field=form.business_name full=1 %}
