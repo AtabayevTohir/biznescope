@@ -38,7 +38,7 @@
 </section>
 
 <section class="grid g-kpi mt-16" data-swap="kpis">
-  <div class="card stat kpi">
+  <div class="card stat kpi" data-kpi="revenue" role="button" tabindex="0" aria-label="Tushum grafigini ochish">
     <div class="stat-label"><span class="kpi-ic green"><i data-lucide="wallet"></i></span>Tushum · {{ d.period_label }}</div>
     <div class="stat-value"><span data-count="{{ d.revenue|css }}" data-key="revenue" data-fmt="compact">{{ d.revenue|compact }}</span><small>so'm</small></div>
     <div class="kpi-sub">{{ d.units|num0 }} dona sotildi</div>
@@ -47,7 +47,7 @@
       <svg class="spark {% if d.growth is not None and d.growth < 0 %}down{% endif %}" data-spark="{{ sparks.revenue|json_safe }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"></svg>
     </div>
   </div>
-  <div class="card stat kpi">
+  <div class="card stat kpi" data-kpi="profit" role="button" tabindex="0" aria-label="Foyda grafigini ochish">
     <div class="stat-label"><span class="kpi-ic blue"><i data-lucide="coins"></i></span>Foyda</div>
     <div class="stat-value"><span data-count="{{ d.gross_profit|css }}" data-key="profit" data-fmt="compact">{{ d.gross_profit|compact }}</span><small>so'm</small></div>
     <div class="kpi-sub">marja {{ d.gross_margin|num1 }}%{% if d.net_profit is not None %} · sof foyda {{ d.net_profit|compact }}{% endif %}</div>
@@ -56,7 +56,7 @@
       <svg class="spark" data-spark="{{ sparks.profit|json_safe }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"></svg>
     </div>
   </div>
-  <div class="card stat kpi key">
+  <div class="card stat kpi key" data-kpi="forecast" role="button" tabindex="0" aria-label="Prognoz grafigini ochish">
     <div class="stat-label"><span class="kpi-ic amber"><i data-lucide="trending-up"></i></span>Keyingi 30 kun</div>
     <div class="stat-value"><span data-count="{{ outlook.revenue|css }}" data-key="forecast" data-fmt="compact">{{ outlook.revenue|compact }}</span><small>so'm</small></div>
     <div class="kpi-sub">oraliq {{ outlook.revenue_low|compact }} – {{ outlook.revenue_high|compact }}</div>
@@ -65,7 +65,20 @@
       <svg class="spark" data-spark="{{ sparks.forecast|json_safe }}" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"></svg>
     </div>
   </div>
+  <script type="application/json" id="kpi-data">{"s": {{ series|json_safe }}, "o": {{ outlook.chart|json_safe }}, "period": "{{ d.period_label }}", "margin": {{ d.gross_margin|default:0|css }}, "low": {{ outlook.revenue_low|css }}, "high": {{ outlook.revenue_high|css }}, "conf": {{ conf|default:0 }}}</script>
 </section>
+<div class="kpi-modal" id="kpi-modal" hidden>
+  <div class="kpi-scrim" data-close></div>
+  <div class="kpi-sheet" role="dialog" aria-modal="true" aria-labelledby="kpi-title">
+    <div class="kpi-sheet-head">
+      <div><p class="kpi-kicker" id="kpi-kicker"></p><h2 id="kpi-title"></h2></div>
+      <button type="button" class="kpi-x" data-close aria-label="Yopish"><i data-lucide="x"></i></button>
+    </div>
+    <div class="kpi-stats" id="kpi-stats"></div>
+    <div class="kpi-chart"><canvas id="kpi-canvas"></canvas></div>
+    <p class="muted kpi-note" id="kpi-note"></p>
+  </div>
+</div>
 
 <section class="grid g-main mt-16">
   <div class="card chart-card" data-swap="chart">
@@ -146,6 +159,7 @@
 <script src="{% vstatic 'core/vendor/chart.umd.js' %}"></script>
 <script src="{% vstatic 'core/charts.js' %}"></script>
 <script src="{% vstatic 'core/motion.js' %}"></script>
+<script src="{% vstatic 'core/kpi-detail.js' %}"></script>
 <script>document.querySelectorAll('[data-flip]').forEach(function(b){b.addEventListener('click',function(){var f=document.getElementById('stock-flip');var on=f.classList.toggle('flipped');f.querySelector('.front').setAttribute('aria-hidden',on);f.querySelector('.back').setAttribute('aria-hidden',!on);});});</script>
 <script src="{% vstatic 'core/glass-seg.js' %}"></script>
 <script>
